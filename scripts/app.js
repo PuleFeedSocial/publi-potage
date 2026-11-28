@@ -1690,7 +1690,9 @@ function dashboardFilters(){
     search:document.getElementById('filter-search')?.value||''
   };
 }
-function dashboardReportFilters(){return dashboardFilters();}
+// El informe redactado resume siempre los últimos 30 días, aunque el filtro
+// de la tabla esté en "Todo" o en otro período.
+function dashboardReportFilters(){return {...dashboardFilters(),period:'30'};}
 function buildInformeTexto(){
  const filters=dashboardReportFilters(),result=MarketingAnalysis.report(marketingData||[],zonasData||[],filters);
  if(!result.rows.length)return '';
