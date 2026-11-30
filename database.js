@@ -31,6 +31,9 @@ async function initializeDb() {
     connectionTimeoutMillis: 10000,
     idleTimeoutMillis: 30000,
     statement_timeout: 30000,
+    // Los TIMESTAMP sin zona de logs/calendario se guardan como UTC. Así las
+    // conversiones a America/Argentina/Buenos_Aires son deterministas.
+    options: '-c timezone=UTC',
     ssl: sslDisabled ? false : (process.env.DATABASE_URL ? { rejectUnauthorized: false } : false),
   });
 

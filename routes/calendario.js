@@ -312,6 +312,7 @@ router.put('/:id', authenticate, requireAdmin, async (req, res) => {
     const sets = [];
     const params = [];
     const col = (name, value) => { sets.push(`${name} = ?`); params.push(value); };
+    const raw = sql => { sets.push(sql); };
 
     const scopeSerie = req.query.scope === 'serie' && existing.serie_id;
 
@@ -371,7 +372,9 @@ router.put('/:id', authenticate, requireAdmin, async (req, res) => {
       col('estado', nuevoEstado);
       if (estadoChanged && nuevoEstado === 'realizada') {
         col('realizado_por', req.user.id);
-        col('realizado_en', new Date());
+        // Igual que logs.created_at: timestamp naive en UTC, más tarde se
+        // interpreta en America/Argentina/Buenos_Aires para las jornadas.
+        raw("realizado_en = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'");
       } else if (estadoChanged && nuevoEstado === 'pendiente') {
         col('realizado_por', null);
         col('realizado_en', null);
@@ -416,7 +419,7 @@ router.patch('/:id/estado', authenticate, requirePermission('complete_calendario
 
     if (nuevoEstado === 'realizada') {
       await db.run(
-        'UPDATE calendario SET estado = ?, realizado_por = ?, realizado_en = CURRENT_TIMESTAMP WHERE id = ?',
+        `UPDATE calendario SET estado = ?, realizado_por = ?, realizado_en = CURRENT_TIMESTAMP AT TIME ZONE 'UTC' WHERE id = ?`,
         ['realizada', req.user.id, id]
       );
     } else {

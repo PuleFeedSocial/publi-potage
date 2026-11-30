@@ -4,6 +4,11 @@ const { authenticate, requireAdmin } = require('../middleware/auth');
 const router = express.Router();
 
 const ZONA_ARGENTINA = 'America/Argentina/Buenos_Aires';
+// logs.created_at y calendario.realizado_en son TIMESTAMP sin zona: se guardan
+// como UTC (el pool fuerza timezone=UTC). Hay que reinterpretarlos como UTC y
+// recién entonces convertirlos a la fecha de Argentina.
+const DIA_ARGENTINA_LOGS = `DATE((created_at AT TIME ZONE 'UTC') AT TIME ZONE '${ZONA_ARGENTINA}')`;
+const DIA_ARGENTINA_JORNADA = `COALESCE(DATE((c.realizado_en AT TIME ZONE 'UTC') AT TIME ZONE '${ZONA_ARGENTINA}'), c.fecha)`;
 
 function fechaValida(fecha) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '')) return false;
@@ -81,28 +86,28 @@ router.get('/jornadas', authenticate, requireAdmin, async (req, res) => {
     const max = Math.min(Math.max(parseInt(limit, 10) || 10000, 1), 20000);
     const where = [];
     const params = [];
-    if (desde) { where.push('c.fecha >= ?'); params.push(desde); }
-    if (hasta) { where.push('c.fecha <= ?'); params.push(hasta); }
+    if (desde) { where.push(`${DIA_ARGENTINA_JORNADA} >= ?`); params.push(desde); }
+    if (hasta) { where.push(`${DIA_ARGENTINA_JORNADA} <= ?`); params.push(hasta); }
     const filtro = where.length ? ' AND ' + where.join(' AND ') : '';
 
     const db = await getDb();
     const rows = await db.all(
-      `SELECT to_char(c.fecha, 'YYYY-MM-DD') AS fecha,
+      `SELECT to_char(${DIA_ARGENTINA_JORNADA}, 'YYYY-MM-DD') AS fecha,
               c.id, c.titulo, c.hora, c.hora_fin, c.tipo,
-              COALESCE(ru.id, c.realizado_por, c.user_id) AS usuario_id,
-              COALESCE(ru.name, du.name, cu.name) AS usuario_nombre,
-              COALESCE(ru.email, du.email, cu.email) AS usuario_email,
+              COALESCE(mr.id, ru.id, cu.id) AS usuario_id,
+              COALESCE(mr.name, ru.name, cu.name) AS usuario_nombre,
+              COALESCE(mr.email, ru.email, cu.email) AS usuario_email,
               c.realizado_por,
-              du.name AS realizado_por_nombre,
-              to_char(c.realizado_en AT TIME ZONE '${ZONA_ARGENTINA}', 'YYYY-MM-DD"T"HH24:MI:SS') AS realizado_en
+              mr.name AS realizado_por_nombre,
+              to_char((c.realizado_en AT TIME ZONE 'UTC') AT TIME ZONE '${ZONA_ARGENTINA}', 'YYYY-MM-DD"T"HH24:MI:SS') AS realizado_en
        FROM calendario c
+       LEFT JOIN users mr ON mr.id = c.realizado_por
        LEFT JOIN users ru ON ru.id = c.responsable_id
-       LEFT JOIN users du ON du.id = c.realizado_por
        LEFT JOIN users cu ON cu.id = c.user_id
        WHERE LOWER(COALESCE(c.estado, '')) IN ('realizada', 'completada')
-         AND COALESCE(ru.id, c.realizado_por, c.user_id) IS NOT NULL
+         AND COALESCE(mr.id, ru.id, cu.id) IS NOT NULL
          ${filtro}
-       ORDER BY c.fecha DESC, COALESCE(ru.name, du.name, cu.name) ASC, c.hora ASC, c.id ASC
+       ORDER BY ${DIA_ARGENTINA_JORNADA} DESC, COALESCE(mr.name, ru.name, cu.name) ASC, c.hora ASC, c.id ASC
        LIMIT ${max}`,
       params
     );
@@ -132,11 +137,11 @@ router.get('/', authenticate, requireAdmin, async (req, res) => {
     const conditions = [];
     const params = [];
     if (desde) {
-      conditions.push(`DATE(created_at AT TIME ZONE '${ZONA_ARGENTINA}') >= ?`);
+      conditions.push(`${DIA_ARGENTINA_LOGS} >= ?`);
       params.push(desde);
     }
     if (hasta) {
-      conditions.push(`DATE(created_at AT TIME ZONE '${ZONA_ARGENTINA}') <= ?`);
+      conditions.push(`${DIA_ARGENTINA_LOGS} <= ?`);
       params.push(hasta);
     }
     const identidad = [];

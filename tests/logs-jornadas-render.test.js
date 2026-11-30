@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const html = fs.readFileSync(path.join(__dirname, '..', 'pages', 'logs.html'), 'utf8');
 const source = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'logs.js'), 'utf8');
 const instrumented = source + `
 ;globalThis.__jornadas = {
@@ -74,6 +75,14 @@ const jornada = {
     { titulo: '<script>alert(1)</script>', hora: '13:00', hora_fin: '', realizado_por: 'Admin' }
   ]
 };
+
+test('Jornadas laborales arranca cerrada y se abre con una flecha', () => {
+  assert.match(html, /class="jornadas-toggle"[^>]*data-bs-toggle="collapse"[^>]*data-bs-target="#jornadas-content"/);
+  assert.match(html, /class="jornadas-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="jornadas-content"/);
+  assert.match(html, /id="jornadas-content" class="collapse"/);
+  assert.doesNotMatch(html, /id="jornadas-content" class="collapse show"/);
+  assert.match(html, /bi-chevron-right jornadas-toggle-icon/);
+});
 
 test('la lista de jornadas muestra usuario, realización, tareas y botón Ver logs sin HTML inyectado', async () => {
   const { byId, api, mostradas } = contexto({ jornadas: { status: 200, body: { data: [jornada] } } });

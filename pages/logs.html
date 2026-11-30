@@ -149,12 +149,16 @@
 
                 <section class="jornadas-card card data-table-card mb-4" aria-labelledby="jornadas-title">
                     <div class="card-header-clean d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <div>
-                            <h5 class="table-card-title" id="jornadas-title">
-                                <i class="bi bi-clock-history me-2 text-primary" aria-hidden="true"></i>Jornadas laborales
-                            </h5>
-                            <span class="text-muted small" id="jornadas-count">0 jornadas</span>
-                        </div>
+                        <button type="button" class="jornadas-toggle" data-bs-toggle="collapse" data-bs-target="#jornadas-content"
+                            aria-expanded="false" aria-controls="jornadas-content" aria-labelledby="jornadas-title">
+                            <i class="bi bi-chevron-right jornadas-toggle-icon" aria-hidden="true"></i>
+                            <span class="jornadas-toggle-text">
+                                <span class="table-card-title" id="jornadas-title">
+                                    <i class="bi bi-clock-history me-2 text-primary" aria-hidden="true"></i>Jornadas laborales
+                                </span>
+                                <span class="text-muted small" id="jornadas-count">0 jornadas</span>
+                            </span>
+                        </button>
                         <div class="d-flex gap-2 align-items-center jornadas-actions">
                             <select data-page-event="logs-16" id="jornadas-periodo" class="form-select form-select-sm custom-input jornadas-periodo" aria-label="Período de jornadas">
                                 <option value="30">Últimos 30 días</option>
@@ -166,11 +170,11 @@
                             </button>
                         </div>
                     </div>
-                    <p class="jornadas-help text-muted small mb-3">
-                        Se generan automáticamente cuando un colaborador trabaja en una tarea asignada y la marca como realizada.
-                    </p>
-                    <div id="jornadas-list" class="jornadas-list" aria-live="polite">
-                        <div class="jornadas-placeholder">Cargando jornadas…</div>
+                    <div id="jornadas-content" class="collapse">
+                        <p class="jornadas-help text-muted small mb-3">
+                            Se generan automáticamente cuando un colaborador marca una tarea como realizada.
+                        </p>
+                        <div id="jornadas-list" class="jornadas-list" aria-live="polite"></div>
                     </div>
                 </section>
 

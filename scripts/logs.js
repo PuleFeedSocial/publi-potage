@@ -216,6 +216,7 @@
         let _jornadaLogsRendered = 0;
         let _jornadasRequestId = 0;
         let _jornadaLogsRequestId = 0;
+        let _jornadasCargadas = false;
         const JORNADA_LOG_PAGE_SIZE = 200;
 
         function hoyArgentinaFront() {
@@ -328,6 +329,7 @@
             const lista = document.getElementById('jornadas-list');
             if (!lista) return Promise.resolve();
             const requestId = ++_jornadasRequestId;
+            _jornadasCargadas = true;
             if (!silent) lista.innerHTML = '<div class="jornadas-placeholder">Cargando jornadas…</div>';
             const { desde, hasta } = rangoJornadas();
             const params = new URLSearchParams();
@@ -488,9 +490,15 @@
             document.getElementById('nav-user-name').innerText = session.name.split(' ')[0];
             restoreLogsFilters();
             loadLogs();
-            loadJornadas();
             setInterval(() => loadLogs(true), 30000);
-            setInterval(() => loadJornadas(true), 60000);
+            setInterval(() => { if (_jornadasCargadas) loadJornadas(true); }, 60000);
+
+            const contenidoJornadas = document.getElementById('jornadas-content');
+            if (contenidoJornadas) {
+                contenidoJornadas.addEventListener('show.bs.collapse', () => {
+                    if (!_jornadasCargadas) loadJornadas();
+                });
+            }
 
             const listaJornadas = document.getElementById('jornadas-list');
             if (listaJornadas) {
