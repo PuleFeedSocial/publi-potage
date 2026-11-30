@@ -17,3 +17,132 @@ html .page-logs-inline-3 { width:auto;min-width:220px }
 html .page-logs-inline-4 { width:auto;min-width:150px }
 html .page-logs-inline-5 { width:auto;min-width:150px }
 html .page-logs-inline-6 { width:auto;min-width:200px }
+
+/* Jornadas laborales derivadas de tareas marcadas como realizadas. */
+.jornadas-card { overflow: hidden; }
+.jornadas-help { padding: 0 1rem; }
+.jornadas-periodo { min-width: 160px; }
+.jornadas-actions { flex-wrap: wrap; }
+.jornadas-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 12px;
+  padding: 0 1rem 1rem;
+}
+.jornadas-placeholder,
+.jornadas-empty {
+  grid-column: 1 / -1;
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+}
+.jornadas-empty i { margin-right: 8px; }
+.jornada-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  transition: var(--transition);
+}
+.jornada-card:hover {
+  border-color: var(--accent-color);
+  box-shadow: var(--shadow-hover);
+  transform: translateY(-1px);
+}
+.jornada-card-main { display: flex; gap: 12px; min-width: 0; }
+.jornada-avatar {
+  flex: 0 0 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.jornada-card-body { flex: 1; min-width: 0; }
+.jornada-usuario { color: var(--text-main); font-size: 0.94rem; line-height: 1.3; }
+.jornada-usuario strong { font-weight: 700; }
+.jornada-email {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.jornada-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(22, 163, 74, 0.1);
+  color: var(--success-color);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.jornada-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 9px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+.jornada-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.jornada-tasks {
+  list-style: none;
+  max-height: 132px;
+  margin: 10px 0 0;
+  padding: 9px 0 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--border-color);
+}
+.jornada-tasks li { display: flex; flex-wrap: wrap; gap: 6px; padding: 3px 0; font-size: 0.8rem; }
+.jornada-task-title { color: var(--text-secondary); font-weight: 500; }
+.jornada-task-time,
+.jornada-task-by { color: var(--text-muted); font-size: 0.7rem; }
+.jornada-ver-logs { align-self: flex-start; white-space: nowrap; }
+
+.jornada-logs-dialog .modal-body { max-height: 65vh; }
+.jornada-logs-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.jornada-logs-summary-grid > div {
+  padding: 8px 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+.jornada-logs-summary-grid span { display: block; color: var(--text-muted); font-size: 0.7rem; }
+.jornada-logs-summary-grid strong { color: var(--text-main); font-size: 0.85rem; overflow-wrap: anywhere; }
+.jornada-log-fecha { white-space: nowrap; }
+
+html[data-theme="dark"] .jornada-avatar {
+  background: rgba(34, 197, 94, 0.15);
+  color: #86efac;
+}
+html[data-theme="dark"] .jornada-estado {
+  background: rgba(34, 197, 94, 0.12);
+  color: #86efac;
+}
+html[data-theme="dark"] .jornada-card:hover { border-color: var(--accent-color); }
+
+@media (max-width: 576px) {
+  .jornadas-list { grid-template-columns: 1fr; padding: 0 0.75rem 0.75rem; }
+  .jornadas-help { padding: 0 0.75rem; }
+  .jornadas-periodo { min-width: 0; width: 100%; }
+  .jornadas-actions > * { flex: 1 1 auto; }
+}

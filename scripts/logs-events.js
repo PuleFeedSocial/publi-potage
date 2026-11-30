@@ -42,4 +42,10 @@
   { const element = document.querySelector("[data-page-event=\"logs-14\"]");
     if (element && !element.onclick) element.onclick = function(event) { renderMoreLogs() };
   }
+  { const element = document.querySelector("[data-page-event=\"logs-15\"]");
+    if (element && !element.onclick) element.onclick = function(event) { loadJornadas() };
+  }
+  { const element = document.querySelector("[data-page-event=\"logs-16\"]");
+    if (element && !element.onchange) element.onchange = function(event) { loadJornadas() };
+  }
 })();

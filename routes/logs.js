@@ -3,6 +3,57 @@ const getDb = require('../database');
 const { authenticate, requireAdmin } = require('../middleware/auth');
 const router = express.Router();
 
+const ZONA_ARGENTINA = 'America/Argentina/Buenos_Aires';
+
+function fechaValida(fecha) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '')) return false;
+  const [anio, mes, dia] = fecha.split('-').map(Number);
+  const dt = new Date(Date.UTC(anio, mes - 1, dia));
+  return dt.getUTCFullYear() === anio && dt.getUTCMonth() === mes - 1 && dt.getUTCDate() === dia;
+}
+
+function agruparJornadas(rows) {
+  const grupos = new Map();
+  for (const row of rows) {
+    const id = row.usuario_id != null ? String(row.usuario_id) : String(row.usuario_email || '').toLowerCase();
+    const fecha = String(row.fecha || '');
+    const key = `${fecha}|${id}`;
+    if (!grupos.has(key)) {
+      grupos.set(key, {
+        fecha,
+        usuario_id: row.usuario_id != null ? Number(row.usuario_id) : null,
+        nombre: row.usuario_nombre || row.usuario_email || 'Usuario sin nombre',
+        email: row.usuario_email || '',
+        hora_inicio: '',
+        hora_fin: '',
+        ultima_realizacion: '',
+        marcadores: [],
+        tareas: []
+      });
+    }
+    const jornada = grupos.get(key);
+    const tarea = {
+      id: row.id,
+      titulo: row.titulo || 'Tarea sin título',
+      tipo: row.tipo || 'tarea',
+      hora: row.hora || '',
+      hora_fin: row.hora_fin || '',
+      realizado_en: row.realizado_en || '',
+      realizado_por: row.realizado_por_nombre || ''
+    };
+    jornada.tareas.push(tarea);
+    if (tarea.hora && (!jornada.hora_inicio || tarea.hora < jornada.hora_inicio)) jornada.hora_inicio = tarea.hora;
+    if (tarea.hora_fin && (!jornada.hora_fin || tarea.hora_fin > jornada.hora_fin)) jornada.hora_fin = tarea.hora_fin;
+    if (tarea.realizado_en && tarea.realizado_en > jornada.ultima_realizacion) jornada.ultima_realizacion = tarea.realizado_en;
+    if (tarea.realizado_por && !jornada.marcadores.includes(tarea.realizado_por)) jornada.marcadores.push(tarea.realizado_por);
+  }
+  return [...grupos.values()].map(jornada => ({
+    ...jornada,
+    tareas_count: jornada.tareas.length,
+    marcado_por: jornada.marcadores.join(', ')
+  }));
+}
+
 async function logAction(userId, email, accion, detalle, ip) {
   try {
     const db = await getDb();
@@ -20,21 +71,90 @@ router.post('/visit', authenticate, async (req, res) => {
   res.json({ success: true });
 });
 
+router.get('/jornadas', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const { desde, hasta, limit } = req.query;
+    if (desde && !fechaValida(desde)) return res.status(400).json({ error: 'La fecha desde es inválida.' });
+    if (hasta && !fechaValida(hasta)) return res.status(400).json({ error: 'La fecha hasta es inválida.' });
+    if (desde && hasta && desde > hasta) return res.status(400).json({ error: 'El rango de fechas es inválido.' });
+
+    const max = Math.min(Math.max(parseInt(limit, 10) || 10000, 1), 20000);
+    const where = [];
+    const params = [];
+    if (desde) { where.push('c.fecha >= ?'); params.push(desde); }
+    if (hasta) { where.push('c.fecha <= ?'); params.push(hasta); }
+    const filtro = where.length ? ' AND ' + where.join(' AND ') : '';
+
+    const db = await getDb();
+    const rows = await db.all(
+      `SELECT to_char(c.fecha, 'YYYY-MM-DD') AS fecha,
+              c.id, c.titulo, c.hora, c.hora_fin, c.tipo,
+              COALESCE(ru.id, c.realizado_por, c.user_id) AS usuario_id,
+              COALESCE(ru.name, du.name, cu.name) AS usuario_nombre,
+              COALESCE(ru.email, du.email, cu.email) AS usuario_email,
+              c.realizado_por,
+              du.name AS realizado_por_nombre,
+              to_char(c.realizado_en AT TIME ZONE '${ZONA_ARGENTINA}', 'YYYY-MM-DD"T"HH24:MI:SS') AS realizado_en
+       FROM calendario c
+       LEFT JOIN users ru ON ru.id = c.responsable_id
+       LEFT JOIN users du ON du.id = c.realizado_por
+       LEFT JOIN users cu ON cu.id = c.user_id
+       WHERE LOWER(COALESCE(c.estado, '')) IN ('realizada', 'completada')
+         AND COALESCE(ru.id, c.realizado_por, c.user_id) IS NOT NULL
+         ${filtro}
+       ORDER BY c.fecha DESC, COALESCE(ru.name, du.name, cu.name) ASC, c.hora ASC, c.id ASC
+       LIMIT ${max}`,
+      params
+    );
+
+    res.json({
+      data: agruparJornadas(rows || []),
+      desde: desde || '',
+      hasta: hasta || '',
+      limite: max,
+      truncado: (rows || []).length >= max
+    });
+  } catch (err) {
+    console.error('Error al consultar las jornadas:', err);
+    res.status(500).json({ error: 'No se pudieron consultar las jornadas.' });
+  }
+});
+
 router.get('/', authenticate, requireAdmin, async (req, res) => {
   try {
     const db = await getDb();
-    const { desde, hasta, limit } = req.query;
-    let where = '';
+    const { desde, hasta, limit, email, user_id: userId } = req.query;
+    if (desde && !fechaValida(desde)) return res.status(400).json({ error: 'La fecha desde es inválida.' });
+    if (hasta && !fechaValida(hasta)) return res.status(400).json({ error: 'La fecha hasta es inválida.' });
+    if (desde && hasta && desde > hasta) return res.status(400).json({ error: 'El rango de fechas es inválido.' });
+    if (userId !== undefined && !/^\d+$/.test(String(userId))) return res.status(400).json({ error: 'El usuario es inválido.' });
+
+    const conditions = [];
     const params = [];
-    if (desde && /^\d{4}-\d{2}-\d{2}$/.test(desde)) {
-      where += (where ? ' AND ' : ' WHERE ') + "DATE(created_at AT TIME ZONE 'America/Argentina/Buenos_Aires') >= ?";
+    if (desde) {
+      conditions.push(`DATE(created_at AT TIME ZONE '${ZONA_ARGENTINA}') >= ?`);
       params.push(desde);
     }
-    if (hasta && /^\d{4}-\d{2}-\d{2}$/.test(hasta)) {
-      where += (where ? ' AND ' : ' WHERE ') + "DATE(created_at AT TIME ZONE 'America/Argentina/Buenos_Aires') <= ?";
+    if (hasta) {
+      conditions.push(`DATE(created_at AT TIME ZONE '${ZONA_ARGENTINA}') <= ?`);
       params.push(hasta);
     }
-    const max = Math.min(parseInt(limit) || 10000, 50000);
+    const identidad = [];
+    if (userId !== undefined) {
+      identidad.push('user_id = ?');
+      params.push(Number(userId));
+      if (email) {
+        identidad.push('LOWER(email) = LOWER(?)');
+        params.push(String(email).trim());
+      }
+    } else if (email) {
+      identidad.push('LOWER(email) = LOWER(?)');
+      params.push(String(email).trim());
+    }
+    if (identidad.length) conditions.push('(' + identidad.join(' OR ') + ')');
+
+    const where = conditions.length ? ' WHERE ' + conditions.join(' AND ') : '';
+    const max = Math.min(Math.max(parseInt(limit, 10) || 10000, 1), 50000);
     const logs = await db.all(
       `SELECT id, user_id, email, accion, detalle, ip, created_at FROM logs ${where} ORDER BY created_at DESC LIMIT ${max}`,
       params

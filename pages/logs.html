@@ -147,6 +147,33 @@
                     </div>
                 </div>
 
+                <section class="jornadas-card card data-table-card mb-4" aria-labelledby="jornadas-title">
+                    <div class="card-header-clean d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <h5 class="table-card-title" id="jornadas-title">
+                                <i class="bi bi-clock-history me-2 text-primary" aria-hidden="true"></i>Jornadas laborales
+                            </h5>
+                            <span class="text-muted small" id="jornadas-count">0 jornadas</span>
+                        </div>
+                        <div class="d-flex gap-2 align-items-center jornadas-actions">
+                            <select data-page-event="logs-16" id="jornadas-periodo" class="form-select form-select-sm custom-input jornadas-periodo" aria-label="Período de jornadas">
+                                <option value="30">Últimos 30 días</option>
+                                <option value="7">Últimos 7 días</option>
+                                <option value="all">Todo el historial</option>
+                            </select>
+                            <button data-page-event="logs-15" id="jornadas-reload" type="button" class="btn btn-sm btn-outline-secondary" title="Recargar jornadas">
+                                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Recargar
+                            </button>
+                        </div>
+                    </div>
+                    <p class="jornadas-help text-muted small mb-3">
+                        Se generan automáticamente cuando un colaborador trabaja en una tarea asignada y la marca como realizada.
+                    </p>
+                    <div id="jornadas-list" class="jornadas-list" aria-live="polite">
+                        <div class="jornadas-placeholder">Cargando jornadas…</div>
+                    </div>
+                </section>
+
                 <div class="card data-table-card">
                     <div class="card-header-clean d-flex justify-content-between align-items-center">
                         <div>
@@ -208,6 +235,47 @@
             </div>
 
         </main>
+    </div>
+
+    <div class="modal fade" id="jornadaLogsModal" tabindex="-1" aria-labelledby="jornada-logs-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable jornada-logs-dialog">
+            <div class="modal-content custom-modal">
+                <div class="modal-header border-0 pb-0">
+                    <div>
+                        <h5 class="modal-title fw-semibold" id="jornada-logs-title">
+                            <i class="bi bi-journal-text me-2 text-primary" aria-hidden="true"></i>Logs del día
+                        </h5>
+                        <div class="small text-secondary" id="jornada-logs-subtitle"></div>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body pt-3">
+                    <div class="jornada-logs-summary mb-3" id="jornada-logs-summary"></div>
+                    <div class="jornada-logs-loading text-muted small" id="jornada-logs-loading">Cargando logs…</div>
+                    <div class="table-responsive jornada-logs-table" id="jornada-logs-table-wrapper" hidden>
+                        <table class="table custom-table mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Fecha / Hora</th>
+                                    <th>Email</th>
+                                    <th>Acción</th>
+                                    <th>Detalle</th>
+                                </tr>
+                            </thead>
+                            <tbody id="jornada-logs-tbody"></tbody>
+                        </table>
+                        <div class="d-flex justify-content-center py-3">
+                            <button id="jornada-logs-more" type="button" class="btn btn-sm btn-outline-secondary" hidden>
+                                <i class="bi bi-chevron-down me-1" aria-hidden="true"></i>Mostrar más
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-sm btn-light-muted" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

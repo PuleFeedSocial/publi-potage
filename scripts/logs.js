@@ -209,6 +209,267 @@
             appendLogs(_logsRendered + LOGS_PAGE_SIZE);
         }
 
+        // Jornadas laborales: se derivan de las tareas del calendario marcadas como
+        // realizadas. No se crea un registro nuevo ni se duplica información.
+        let _jornadasData = [];
+        let _jornadaLogs = [];
+        let _jornadaLogsRendered = 0;
+        let _jornadasRequestId = 0;
+        let _jornadaLogsRequestId = 0;
+        const JORNADA_LOG_PAGE_SIZE = 200;
+
+        function hoyArgentinaFront() {
+            try {
+                const partes = new Intl.DateTimeFormat('en-CA', {
+                    timeZone: 'America/Argentina/Buenos_Aires',
+                    year: 'numeric', month: '2-digit', day: '2-digit'
+                }).formatToParts(new Date());
+                const valor = tipo => partes.find(p => p.type === tipo)?.value;
+                return `${valor('year')}-${valor('month')}-${valor('day')}`;
+            } catch (e) {
+                return new Date().toISOString().slice(0, 10);
+            }
+        }
+
+        function rangoJornadas() {
+            const selector = document.getElementById('jornadas-periodo');
+            const periodo = selector ? selector.value : '30';
+            if (periodo === 'all') return {};
+            const hasta = hoyArgentinaFront();
+            const [anio, mes, dia] = hasta.split('-').map(Number);
+            const dt = new Date(Date.UTC(anio, mes - 1, dia));
+            dt.setUTCDate(dt.getUTCDate() - ((periodo === '7' ? 7 : 30) - 1));
+            return { desde: dt.toISOString().slice(0, 10), hasta };
+        }
+
+        function fechaJornadaLegible(fecha) {
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha || '');
+            if (!m) return fecha || '—';
+            const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+            return dt.toLocaleDateString('es-AR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+        }
+
+        function fechaHoraJornada(valor) {
+            if (!valor) return '';
+            const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(valor);
+            if (!m) return String(valor);
+            return m[2] + ' · ' + fechaJornadaLegible(m[1]);
+        }
+
+        function inicialesJornada(nombre) {
+            return String(nombre || '?').trim().split(/\s+/).slice(0, 2)
+                .map(parte => parte.charAt(0)).join('').toUpperCase() || '?';
+        }
+
+        function horarioJornada(jornada) {
+            if (jornada.hora_inicio && jornada.hora_fin) return jornada.hora_inicio + ' – ' + jornada.hora_fin;
+            if (jornada.hora_inicio) return 'Desde ' + jornada.hora_inicio;
+            return '';
+        }
+
+        function crearTarjetaJornada(jornada, indice) {
+            const nombre = jornada.nombre || jornada.email || 'Usuario sin nombre';
+            const cantidad = jornada.tareas_count || (jornada.tareas || []).length || 0;
+            const horario = horarioJornada(jornada);
+            const tareas = (jornada.tareas || []).map(tarea => {
+                const hora = tarea.hora
+                    ? `<span class="jornada-task-time">${escHtml(tarea.hora)}${tarea.hora_fin ? ' – ' + escHtml(tarea.hora_fin) : ''}</span>`
+                    : '';
+                const por = tarea.realizado_por
+                    ? `<span class="jornada-task-by">Marcada por ${escHtml(tarea.realizado_por)}</span>`
+                    : '';
+                return `<li><span class="jornada-task-title">${escHtml(tarea.titulo || 'Tarea')}</span>${hora}${por}</li>`;
+            }).join('');
+
+            const articulo = document.createElement('article');
+            articulo.className = 'jornada-card';
+            articulo.innerHTML = `
+                <div class="jornada-card-main">
+                    <div class="jornada-avatar" aria-hidden="true">${escHtml(inicialesJornada(nombre))}</div>
+                    <div class="jornada-card-body">
+                        <div class="jornada-usuario">Usuario <strong>${escHtml(nombre)}</strong></div>
+                        ${jornada.email ? `<div class="jornada-email">${escHtml(jornada.email)}</div>` : ''}
+                        <div class="jornada-estado">
+                            <i class="bi bi-check2-circle" aria-hidden="true"></i> Trabajó y marcó como realizada
+                        </div>
+                        <div class="jornada-meta">
+                            <span><i class="bi bi-calendar-event" aria-hidden="true"></i> ${escHtml(fechaJornadaLegible(jornada.fecha))}</span>
+                            <span><i class="bi bi-list-check" aria-hidden="true"></i> ${cantidad} ${cantidad === 1 ? 'tarea' : 'tareas'}</span>
+                            ${horario ? `<span><i class="bi bi-clock" aria-hidden="true"></i> ${escHtml(horario)}</span>` : ''}
+                            ${jornada.ultima_realizacion ? `<span><i class="bi bi-check2-circle" aria-hidden="true"></i> ${escHtml(fechaHoraJornada(jornada.ultima_realizacion))}</span>` : ''}
+                            ${jornada.marcado_por ? `<span><i class="bi bi-person-check" aria-hidden="true"></i> Marcado por ${escHtml(jornada.marcado_por)}</span>` : ''}
+                        </div>
+                        ${tareas ? `<ul class="jornada-tasks">${tareas}</ul>` : ''}
+                    </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-action-primary jornada-ver-logs"
+                    data-jornada-index="${Number(indice) || 0}"
+                    aria-label="Ver logs de ${escHtml(nombre)} el ${escHtml(fechaJornadaLegible(jornada.fecha))}">
+                    <i class="bi bi-journal-text me-1" aria-hidden="true"></i>Ver logs
+                </button>`;
+            return articulo;
+        }
+
+        function renderJornadas() {
+            const lista = document.getElementById('jornadas-list');
+            if (!lista) return;
+            if (!_jornadasData.length) {
+                lista.innerHTML = '<div class="jornadas-empty"><i class="bi bi-clock-history" aria-hidden="true"></i> '
+                    + 'Todavía no hay jornadas registradas en el período seleccionado.</div>';
+                return;
+            }
+            const fragmento = document.createDocumentFragment();
+            _jornadasData.forEach((jornada, indice) => fragmento.appendChild(crearTarjetaJornada(jornada, indice)));
+            lista.innerHTML = '';
+            lista.appendChild(fragmento);
+        }
+
+        function loadJornadas(silent) {
+            const lista = document.getElementById('jornadas-list');
+            if (!lista) return Promise.resolve();
+            const requestId = ++_jornadasRequestId;
+            if (!silent) lista.innerHTML = '<div class="jornadas-placeholder">Cargando jornadas…</div>';
+            const { desde, hasta } = rangoJornadas();
+            const params = new URLSearchParams();
+            if (desde) params.set('desde', desde);
+            if (hasta) params.set('hasta', hasta);
+            const query = params.toString();
+
+            const load = () => apiFetch('/api/logs/jornadas' + (query ? '?' + query : ''))
+                .then(({ status, body }) => {
+                    if (requestId !== _jornadasRequestId) return;
+                    if (status !== 200) {
+                        if (!silent) {
+                            lista.innerHTML = '<div class="jornadas-empty text-danger">'
+                                + escHtml((body && body.error) || 'No se pudieron cargar las jornadas.') + '</div>';
+                        }
+                        return;
+                    }
+                    _jornadasData = Array.isArray(body) ? body : (body && body.data) || [];
+                    renderJornadas();
+                    const count = document.getElementById('jornadas-count');
+                    if (count) {
+                        const total = _jornadasData.length;
+                        count.textContent = total + (total === 1 ? ' jornada' : ' jornadas')
+                            + (body && body.truncado ? ' · histórico acotado' : '');
+                    }
+                })
+                .catch(() => {
+                    if (requestId !== _jornadasRequestId) return;
+                    if (!silent) lista.innerHTML = '<div class="jornadas-empty text-danger">Error de conexión al cargar las jornadas.</div>';
+                });
+            return silent ? load() : pageLoad(load, 'Cargando jornadas…');
+        }
+
+        function actualizarBotonMasLogsJornada() {
+            const boton = document.getElementById('jornada-logs-more');
+            if (!boton) return;
+            const restantes = _jornadaLogs.length - _jornadaLogsRendered;
+            boton.hidden = restantes <= 0;
+            if (restantes > 0) {
+                boton.innerHTML = '<i class="bi bi-chevron-down me-1" aria-hidden="true"></i>Mostrar más (' + restantes + ')';
+            }
+        }
+
+        function appendLogsJornada(objetivo) {
+            const tbody = document.getElementById('jornada-logs-tbody');
+            if (!tbody) return;
+            const fin = Math.min(objetivo, _jornadaLogs.length);
+            if (fin <= _jornadaLogsRendered) { actualizarBotonMasLogsJornada(); return; }
+            const fragmento = document.createDocumentFragment();
+            for (let i = _jornadaLogsRendered; i < fin; i++) {
+                const log = _jornadaLogs[i];
+                const tr = document.createElement('tr');
+                const fecha = log.created_at
+                    ? new Date(log.created_at).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })
+                    : '—';
+                tr.innerHTML = `
+                    <td class="jornada-log-fecha text-muted">${escHtml(fecha)}</td>
+                    <td class="fw-medium">${escHtml(log.email || '—')}</td>
+                    <td><span class="badge-accion ${badgeClass(log.accion)}">${escHtml(log.accion || '—')}</span></td>
+                    <td class="text-muted">${escHtml(log.detalle || '')}</td>`;
+                fragmento.appendChild(tr);
+            }
+            tbody.appendChild(fragmento);
+            _jornadaLogsRendered = fin;
+            actualizarBotonMasLogsJornada();
+            const mostrados = document.getElementById('jornada-logs-mostados');
+            if (mostrados) mostrados.textContent = String(_jornadaLogsRendered);
+        }
+
+        function abrirLogsJornada(jornada) {
+            if (!jornada) return;
+            const requestId = ++_jornadaLogsRequestId;
+            const nombre = jornada.nombre || jornada.email || 'Usuario sin nombre';
+            const fecha = jornada.fecha || '';
+            const subtitulo = document.getElementById('jornada-logs-subtitle');
+            if (subtitulo) subtitulo.textContent = nombre + ' · ' + fechaJornadaLegible(fecha);
+            const resumen = document.getElementById('jornada-logs-summary');
+            if (resumen) {
+                const cantidad = jornada.tareas_count || (jornada.tareas || []).length || 0;
+                resumen.innerHTML = `
+                    <div class="jornada-logs-summary-grid">
+                        <div><span>Usuario</span><strong>${escHtml(nombre)}</strong></div>
+                        <div><span>Día</span><strong>${escHtml(fechaJornadaLegible(fecha))}</strong></div>
+                        <div><span>Tareas realizadas</span><strong>${cantidad}</strong></div>
+                        <div><span>Registros de log</span><strong id="jornada-logs-total">…</strong></div>
+                        <div><span>Mostrados</span><strong id="jornada-logs-mostados">0</strong></div>
+                    </div>`;
+            }
+
+            const loading = document.getElementById('jornada-logs-loading');
+            const wrapper = document.getElementById('jornada-logs-table-wrapper');
+            const tbody = document.getElementById('jornada-logs-tbody');
+            const botonMas = document.getElementById('jornada-logs-more');
+            if (loading) loading.hidden = false;
+            if (wrapper) wrapper.hidden = true;
+            if (tbody) tbody.innerHTML = '';
+            if (botonMas) botonMas.hidden = true;
+            _jornadaLogs = [];
+            _jornadaLogsRendered = 0;
+
+            const modal = document.getElementById('jornadaLogsModal');
+            if (modal && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                bootstrap.Modal.getOrCreateInstance(modal).show();
+            }
+
+            const params = new URLSearchParams({ desde: fecha, hasta: fecha, limit: '50000' });
+            if (jornada.email) params.set('email', jornada.email);
+            if (jornada.usuario_id) params.set('user_id', String(jornada.usuario_id));
+            return apiFetch('/api/logs?' + params.toString()).then(({ status, body }) => {
+                if (requestId !== _jornadaLogsRequestId) return;
+                if (loading) loading.hidden = true;
+                const total = document.getElementById('jornada-logs-total');
+                if (status !== 200) {
+                    if (tbody) {
+                        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-danger">'
+                            + escHtml((body && body.error) || 'No se pudieron cargar los logs.') + '</td></tr>';
+                    }
+                    if (wrapper) wrapper.hidden = false;
+                    if (total) total.textContent = '—';
+                    return;
+                }
+                _jornadaLogs = Array.isArray(body) ? body : (body && body.data) || [];
+                if (total) total.textContent = String(_jornadaLogs.length);
+                if (wrapper) wrapper.hidden = false;
+                if (!_jornadaLogs.length) {
+                    if (tbody) {
+                        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">'
+                            + 'No hay logs de este usuario para ese día.</td></tr>';
+                    }
+                    return;
+                }
+                appendLogsJornada(JORNADA_LOG_PAGE_SIZE);
+            }).catch(() => {
+                if (requestId !== _jornadaLogsRequestId) return;
+                if (loading) loading.hidden = true;
+                if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Error de conexión</td></tr>';
+                if (wrapper) wrapper.hidden = false;
+                const total = document.getElementById('jornada-logs-total');
+                if (total) total.textContent = '—';
+            });
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             const session = getCurrentSession();
             if (!session) {
@@ -227,6 +488,22 @@
             document.getElementById('nav-user-name').innerText = session.name.split(' ')[0];
             restoreLogsFilters();
             loadLogs();
+            loadJornadas();
             setInterval(() => loadLogs(true), 30000);
+            setInterval(() => loadJornadas(true), 60000);
+
+            const listaJornadas = document.getElementById('jornadas-list');
+            if (listaJornadas) {
+                listaJornadas.addEventListener('click', event => {
+                    const destino = event.target && event.target.closest ? event.target.closest('[data-jornada-index]') : null;
+                    if (!destino) return;
+                    const indice = Number(destino.getAttribute('data-jornada-index'));
+                    if (Number.isInteger(indice)) abrirLogsJornada(_jornadasData[indice]);
+                });
+            }
+            const masLogsJornada = document.getElementById('jornada-logs-more');
+            if (masLogsJornada) {
+                masLogsJornada.addEventListener('click', () => appendLogsJornada(_jornadaLogsRendered + JORNADA_LOG_PAGE_SIZE));
+            }
         });
     
