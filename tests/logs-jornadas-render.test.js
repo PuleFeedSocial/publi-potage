@@ -53,6 +53,7 @@ function contexto(respuestas = {}, mostradas = []) {
     },
     bootstrap: { Modal: { getOrCreateInstance: () => ({ show() { mostradas.push({ modal: 'show' }); } }) } },
     URLSearchParams,
+    Map,
     console
   };
   vm.createContext(sandbox);
@@ -120,10 +121,8 @@ test('Ver logs trae el día completo del usuario y pagina los registros', async 
   assert.match(peticion, /user_id=7/);
   assert.match(peticion, /limit=50000/);
   assert.match(byId('jornada-logs-subtitle').textContent, /Ana Pérez/);
-  assert.equal(byId('jornada-logs-tbody').children.length, 200);
+  assert.equal(byId('jornada-logs-tbody').children.length, 20);
   assert.equal(byId('jornada-logs-total').textContent, '250');
-  assert.equal(byId('jornada-logs-more').hidden, false);
-  assert.match(byId('jornada-logs-more')._html, /50/);
   assert.equal(byId('jornada-logs-loading').hidden, true);
   assert.equal(byId('jornada-logs-table-wrapper').hidden, false);
 });
@@ -133,5 +132,24 @@ test('un día sin logs muestra un estado vacío dentro del modal', async () => {
   await api.abrirLogsJornada(jornada);
   assert.match(byId('jornada-logs-tbody')._html, /No hay logs de este usuario para ese día/);
   assert.equal(byId('jornada-logs-total').textContent, '0');
-  assert.equal(byId('jornada-logs-more').hidden, true);
+});
+
+test('el filtro por usuario se envía al backend y conserva la selección', async () => {
+  const { byId, api, mostradas } = contexto({ jornadas: { status: 200, body: { data: [jornada] } } });
+  byId('jornadas-periodo').value = '30';
+  byId('jornadas-usuario').value = '7';
+  await api.loadJornadas();
+  assert.match(mostradas[0].url, /usuario_id=7/);
+  assert.equal(byId('jornadas-usuario').value, '7');
+  assert.equal(byId('jornadas-usuario').children.length, 1);
+});
+
+test('Jornadas y logs del día usan el paginador de 10 y 20 filas', () => {
+  const original = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'app.js'), 'utf8');
+  assert.match(original, /function createTablePaginator/);
+  assert.match(source, /createTablePaginator\('jornadas-list', \{\s*pageSize: 10/);
+  assert.match(source, /createTablePaginator\('jornada-logs-tbody', \{ pageSize: JORNADA_LOG_PAGE_SIZE \}/);
+  assert.match(source, /const JORNADA_LOG_PAGE_SIZE = 20/);
+  assert.match(html, /id="jornadas-list-pagination"/);
+  assert.match(html, /id="jornada-logs-tbody-pagination"/);
 });

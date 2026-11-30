@@ -78,16 +78,21 @@ router.post('/visit', authenticate, async (req, res) => {
 
 router.get('/jornadas', authenticate, requireAdmin, async (req, res) => {
   try {
-    const { desde, hasta, limit } = req.query;
+    const { desde, hasta, limit, user_id: userId } = req.query;
     if (desde && !fechaValida(desde)) return res.status(400).json({ error: 'La fecha desde es inválida.' });
     if (hasta && !fechaValida(hasta)) return res.status(400).json({ error: 'La fecha hasta es inválida.' });
     if (desde && hasta && desde > hasta) return res.status(400).json({ error: 'El rango de fechas es inválido.' });
+    if (userId !== undefined && !/^\d+$/.test(String(userId))) return res.status(400).json({ error: 'El usuario es inválido.' });
 
     const max = Math.min(Math.max(parseInt(limit, 10) || 10000, 1), 20000);
     const where = [];
     const params = [];
     if (desde) { where.push(`${DIA_ARGENTINA_JORNADA} >= ?`); params.push(desde); }
     if (hasta) { where.push(`${DIA_ARGENTINA_JORNADA} <= ?`); params.push(hasta); }
+    if (userId !== undefined) {
+      where.push('COALESCE(mr.id, ru.id, cu.id) = ?');
+      params.push(Number(userId));
+    }
     const filtro = where.length ? ' AND ' + where.join(' AND ') : '';
 
     const db = await getDb();

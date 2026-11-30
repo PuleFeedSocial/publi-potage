@@ -37,6 +37,10 @@ const db = {
       let i = 0;
       if (sql.includes('>= ?')) { const desde = params[i++]; rows = rows.filter(r => r.fecha >= desde); }
       if (sql.includes('<= ?')) { const hasta = params[i++]; rows = rows.filter(r => r.fecha <= hasta); }
+      if (sql.includes('COALESCE(mr.id, ru.id, cu.id) = ?')) {
+        const id = Number(params[i++]);
+        rows = rows.filter(r => r.usuario_id === id);
+      }
       return rows;
     }
     if (sql.includes('FROM logs')) {
@@ -159,6 +163,18 @@ test('el historial conserva jornadas legacy y separa al usuario que marcó del r
   assert.equal(admin.fecha, '2026-11-29');
   assert.equal(luis.tareas_count, 1);
   assert.equal(luis.fecha, '2026-11-28');
+});
+
+test('el filtro por usuario de jornadas devuelve solo las jornadas de quien marcó', async () => {
+  const { status, body } = await request('/api/logs/jornadas?desde=2026-11-01&hasta=2026-11-30&user_id=8');
+  assert.equal(status, 200);
+  assert.equal(body.data.length, 1);
+  assert.equal(body.data[0].usuario_id, 8);
+  assert.equal(body.data[0].nombre, 'Luis Gómez');
+  const query = consultas.find(c => c.sql.includes('FROM calendario c'));
+  assert.match(query.sql, /COALESCE\(mr\.id, ru\.id, cu\.id\) = \?/);
+  assert.ok(query.params.includes(8));
+  assert.equal((await request('/api/logs/jornadas?user_id=abc')).status, 400);
 });
 
 test('el rango de jornadas rechaza fechas inválidas o invertidas', async () => {

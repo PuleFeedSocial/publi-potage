@@ -39,13 +39,13 @@
   { const element = document.querySelector("[data-page-event=\"logs-13\"]");
     if (element && !element.onclick) element.onclick = function(event) { clearLogsFilters() };
   }
-  { const element = document.querySelector("[data-page-event=\"logs-14\"]");
-    if (element && !element.onclick) element.onclick = function(event) { renderMoreLogs() };
-  }
   { const element = document.querySelector("[data-page-event=\"logs-15\"]");
     if (element && !element.onclick) element.onclick = function(event) { loadJornadas() };
   }
   { const element = document.querySelector("[data-page-event=\"logs-16\"]");
+    if (element && !element.onchange) element.onchange = function(event) { loadJornadas() };
+  }
+  { const element = document.querySelector("[data-page-event=\"logs-17\"]");
     if (element && !element.onchange) element.onchange = function(event) { loadJornadas() };
   }
 })();
