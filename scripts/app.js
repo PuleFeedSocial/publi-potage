@@ -3287,20 +3287,149 @@ function enterApp(user) {
   }, 60000);
 }
 
-if ('serviceWorker' in navigator) {
-  let swReloaded = false;
-  if (navigator.serviceWorker.controller) {
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!swReloaded) {
-        swReloaded = true;
-        window.location.reload();
-      }
-    });
+/* ---------- Actualización de la app instalada (PWA) ---------- */
+const MOBILE_UPDATE_MEDIA = '(max-width: 1024px)';
+let mobileUpdateBanner = null;
+let mobileUpdateApplying = false;
+
+function isMobileAppViewport() {
+  return typeof window.matchMedia === 'function' && window.matchMedia(MOBILE_UPDATE_MEDIA).matches;
+}
+
+function hideMobileUpdateBanner() {
+  if (!mobileUpdateBanner) return;
+  mobileUpdateBanner.classList.remove('is-visible');
+  mobileUpdateBanner.setAttribute('aria-hidden', 'true');
+}
+
+function buildMobileUpdateBanner() {
+  if (mobileUpdateBanner || typeof document === 'undefined' || !document.body) return mobileUpdateBanner;
+  const banner = document.createElement('div');
+  banner.className = 'mobile-update-banner';
+  banner.setAttribute('role', 'status');
+  banner.setAttribute('aria-live', 'polite');
+  banner.setAttribute('aria-hidden', 'true');
+
+  const text = document.createElement('div');
+  text.className = 'mobile-update-banner-text';
+  const title = document.createElement('strong');
+  title.textContent = 'Nueva versión disponible';
+  const detail = document.createElement('span');
+  detail.textContent = 'Actualizá para evitar errores y usar la última versión.';
+  text.append(title, detail);
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'mobile-update-banner-btn';
+  button.textContent = 'Actualizar';
+  button.addEventListener('click', applyMobileUpdate);
+
+  banner.append(text, button);
+  document.body.appendChild(banner);
+  mobileUpdateBanner = banner;
+  return banner;
+}
+
+function showMobileUpdateBanner() {
+  if (!isMobileAppViewport() || mobileUpdateApplying) return;
+  const banner = buildMobileUpdateBanner();
+  if (!banner) return;
+  banner.setAttribute('aria-hidden', 'false');
+  requestAnimationFrame(() => banner.classList.add('is-visible'));
+}
+
+async function clearAppCachesAndWorkers() {
+  if (typeof caches !== 'undefined') {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(key => caches.delete(key)));
+    } catch (error) {
+      console.warn('No se pudieron limpiar todas las cachés:', error);
+    }
   }
-  navigator.serviceWorker.register('/scripts/sw.js', { scope: '/', updateViaCache: 'none' }).then((registration) => {
-    // Busca una versión nueva en cada carga para no quedarse con el generador anterior.
-    registration.update().catch(() => {});
-  }).catch(() => {});
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    const registrations = navigator.serviceWorker.getRegistrations
+      ? await navigator.serviceWorker.getRegistrations()
+      : [await navigator.serviceWorker.getRegistration()].filter(Boolean);
+    await Promise.all(registrations.map(registration => registration.unregister()));
+  } catch (error) {
+    console.warn('No se pudo reiniciar el service worker:', error);
+  }
+}
+
+async function applyMobileUpdate() {
+  if (mobileUpdateApplying) return;
+  mobileUpdateApplying = true;
+  hideMobileUpdateBanner();
+  if (typeof PageLoader !== 'undefined') {
+    PageLoader.show('Actualizando la aplicación… Se limpiará la caché y se recargará todo.');
+  }
+  await clearAppCachesAndWorkers();
+  await new Promise(resolve => setTimeout(resolve, 700));
+  window.location.reload();
+}
+
+function setupMobileAppUpdates() {
+  const hadController = !!navigator.serviceWorker.controller;
+  let desktopReloaded = false;
+
+  const notifyUpdate = () => {
+    if (!hadController) return;
+    if (isMobileAppViewport()) {
+      showMobileUpdateBanner();
+      return;
+    }
+    if (desktopReloaded) return;
+    desktopReloaded = true;
+    window.location.reload();
+  };
+
+  // Se engancha antes de registrar para no perder el evento si la versión
+  // nueva se instala y activa muy rápido.
+  navigator.serviceWorker.addEventListener('controllerchange', notifyUpdate);
+
+  return function watchRegistration(registration) {
+    const checkForUpdate = () => {
+      if (mobileUpdateApplying || document.hidden) return;
+      registration.update()
+        .then(() => {
+          if (registration.waiting && navigator.serviceWorker.controller) {
+            if (isMobileAppViewport()) showMobileUpdateBanner();
+          }
+        })
+        .catch(() => {});
+    };
+
+    registration.addEventListener('updatefound', () => {
+      const worker = registration.installing;
+      if (!worker) return;
+      worker.addEventListener('statechange', () => {
+        if (worker.state === 'installed') notifyUpdate();
+      });
+    });
+
+    if (registration.waiting && navigator.serviceWorker.controller) {
+      showMobileUpdateBanner();
+    }
+
+    checkForUpdate();
+    setInterval(checkForUpdate, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) checkForUpdate();
+    });
+    window.addEventListener('focus', checkForUpdate);
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) checkForUpdate();
+    });
+  };
+}
+
+if ('serviceWorker' in navigator) {
+  const watchRegistration = setupMobileAppUpdates();
+  navigator.serviceWorker.register('/scripts/sw.js', { scope: '/', updateViaCache: 'none' })
+    .then(watchRegistration)
+    .catch(() => {});
 }
 
 /* Shared navigation: desktop preference and accessible mobile drawer. */
