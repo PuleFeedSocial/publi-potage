@@ -9,6 +9,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'logs.js'),
 const instrumented = source + `
 ;globalThis.__jornadas = {
   loadJornadas,
+  loadUsuariosJornadas,
   renderJornadas,
   abrirLogsJornada,
   get data() { return _jornadasData; },
@@ -46,7 +47,8 @@ function contexto(respuestas = {}, mostradas = []) {
     escHtml: value => value == null ? '' : String(value)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     apiFetch: url => {
-      const key = url.includes('/api/logs/jornadas') ? 'jornadas' : 'logs';
+      const key = url.includes('/api/auth/users') ? 'usuarios'
+        : url.includes('/api/logs/jornadas') ? 'jornadas' : 'logs';
       const found = respuestas[key] || { status: 200, body: [] };
       mostradas.push({ url, key });
       return Promise.resolve(found);
@@ -142,6 +144,27 @@ test('el filtro por usuario se envía al backend y conserva la selección', asyn
   assert.match(mostradas[0].url, /usuario_id=7/);
   assert.equal(byId('jornadas-usuario').value, '7');
   assert.equal(byId('jornadas-usuario').children.length, 1);
+});
+
+test('el selector muestra todos los usuarios, incluso quienes no tienen jornadas', async () => {
+  const { byId, api } = contexto({
+    usuarios: { status: 200, body: [
+      { id: 7, name: 'Ana Pérez' },
+      { id: 8, name: 'Luis Gómez' },
+      { id: 9, name: 'Sin Jornadas' }
+    ] },
+    jornadas: { status: 200, body: { data: [jornada] } }
+  });
+  byId('jornadas-periodo').value = '30';
+  await api.loadUsuariosJornadas();
+  await api.loadJornadas();
+  assert.deepEqual(byId('jornadas-usuario').children.map(option => option.value), ['7', '8', '9']);
+  assert.equal(byId('jornadas-count').textContent, '1 jornada');
+});
+
+test('el resumen de jornadas se carga aunque la sección esté cerrada', () => {
+  assert.match(source, /loadUsuariosJornadas\(\);\s*loadJornadas\(\);/);
+  assert.doesNotMatch(source, /show\.bs\.collapse/);
 });
 
 test('Jornadas y logs del día usan el paginador de 10 y 20 filas', () => {

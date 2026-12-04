@@ -256,20 +256,10 @@
             return '';
         }
 
-        function setJornadasUserOptions(datos = [], actualizar = false) {
+        function setJornadasUserOptions() {
             const selector = document.getElementById('jornadas-usuario');
             if (!selector) return;
             const actual = selector.value;
-            if (actualizar) {
-                _jornadasUsuarios.clear();
-                datos.forEach(jornada => {
-                    if (jornada.usuario_id == null) return;
-                    _jornadasUsuarios.set(
-                        String(jornada.usuario_id),
-                        jornada.nombre || jornada.email || ('Usuario ' + jornada.usuario_id)
-                    );
-                });
-            }
             selector.innerHTML = '<option value="">Todos los usuarios</option>';
             [..._jornadasUsuarios.entries()]
                 .sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'es'))
@@ -280,6 +270,23 @@
                     selector.appendChild(option);
                 });
             selector.value = _jornadasUsuarios.has(actual) ? actual : '';
+        }
+
+        // El selector debe mostrar todos los usuarios, incluso los que todavía
+        // no registraron ninguna jornada en el período elegido.
+        function loadUsuariosJornadas() {
+            return apiFetch('/api/auth/users').then(({ status, body }) => {
+                if (status !== 200 || !Array.isArray(body)) return;
+                _jornadasUsuarios.clear();
+                body.forEach(usuario => {
+                    if (usuario.id == null) return;
+                    _jornadasUsuarios.set(
+                        String(usuario.id),
+                        usuario.name || usuario.email || ('Usuario ' + usuario.id)
+                    );
+                });
+                setJornadasUserOptions();
+            }).catch(() => {});
         }
 
         function getJornadasPaginator() {
@@ -385,7 +392,18 @@
                         return;
                     }
                     _jornadasData = Array.isArray(body) ? body : (body && body.data) || [];
-                    setJornadasUserOptions(_jornadasData, !usuarioId || _jornadasUsuarios.size === 0);
+                    // Si aún no llegó el listado de usuarios, al menos mostramos
+                    // los que aparecen en las jornadas cargadas.
+                    if (_jornadasUsuarios.size === 0) {
+                        _jornadasData.forEach(jornada => {
+                            if (jornada.usuario_id == null) return;
+                            _jornadasUsuarios.set(
+                                String(jornada.usuario_id),
+                                jornada.nombre || jornada.email || ('Usuario ' + jornada.usuario_id)
+                            );
+                        });
+                    }
+                    setJornadasUserOptions();
                     renderJornadas();
                     const count = document.getElementById('jornadas-count');
                     if (count) {
@@ -513,15 +531,12 @@
             document.getElementById('nav-user-name').innerText = session.name.split(' ')[0];
             restoreLogsFilters();
             loadLogs();
+            // Las jornadas se cargan aunque la sección esté cerrada: así el
+            // contador exterior siempre muestra el total real.
+            loadUsuariosJornadas();
+            loadJornadas();
             setInterval(() => loadLogs(true), 30000);
-            setInterval(() => { if (_jornadasCargadas) loadJornadas(true); }, 60000);
-
-            const contenidoJornadas = document.getElementById('jornadas-content');
-            if (contenidoJornadas) {
-                contenidoJornadas.addEventListener('show.bs.collapse', () => {
-                    if (!_jornadasCargadas) loadJornadas();
-                });
-            }
+            setInterval(() => loadJornadas(true), 60000);
 
             const listaJornadas = document.getElementById('jornadas-list');
             if (listaJornadas) {
