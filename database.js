@@ -1,4 +1,6 @@
 const { Pool } = require('pg');
+const fs = require('fs');
+const path = require('path');
 
 let db = null;
 let initializing = null;
@@ -91,6 +93,15 @@ async function initializeDb() {
   await pool.query(`ALTER TABLE zonas ADD COLUMN IF NOT EXISTS sucursal_id TEXT`);
   await pool.query(`ALTER TABLE zonas ADD COLUMN IF NOT EXISTS sucursal_nombre TEXT`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS zonas_sucursal_unique ON zonas (sucursal_id) WHERE sucursal_id IS NOT NULL`);
+
+  // Migraciones aditivas de la unificación de sucursales. Si fallan, el sitio
+  // sigue arrancando con el comportamiento anterior.
+  try {
+    const migration = path.join(__dirname, 'db', 'migrations', '001_sucursales_unificadas.up.sql');
+    if (fs.existsSync(migration)) await pool.query(fs.readFileSync(migration, 'utf8'));
+  } catch (err) {
+    console.error('No se pudo aplicar la migración de sucursales unificadas:', err.message);
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS calendario (

@@ -5,3 +5,4 @@ database.sqlite
 .env.*
 !.env.example
 spa.traineddata
+auditoria-resultado.json
