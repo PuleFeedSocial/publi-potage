@@ -1,7 +1,5 @@
 [
   "styles/404.css",
-  "scripts/404.js",
-  "scripts/404-events.js",
   "styles/account-settings.css",
   "scripts/account-settings-events.js",
   "scripts/ayuda.js",
