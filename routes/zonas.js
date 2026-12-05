@@ -3,26 +3,6 @@ const router = express.Router();
 const getDb = require('../database');
 const { authenticate, requirePermission } = require('../middleware/auth');
 const branches = require('../services/product-branches');
-const { normalize } = require('../services/branch-utils');
-
-function unifiedEnabled() {
-  return String(process.env.UNIFIED_BRANCHES || '').toLowerCase() === 'true';
-}
-
-function invalidateUnified() {
-  try { require('../services/branches-unified').invalidate(); } catch {}
-}
-
-async function insertAlias(db, zonaId, alias) {
-  try {
-    await db.run(
-      'INSERT INTO zona_alias (zona_id, alias, alias_normalizado) VALUES (?, ?, ?) ON CONFLICT (alias_normalizado) DO NOTHING',
-      [zonaId, alias, normalize(alias)]
-    );
-  } catch (err) {
-    if (!/zona_alias/.test(err.message)) throw err;
-  }
-}
 
 function linkError(status, message) {
   return Object.assign(new Error(message), { status, publicMessage: true });
@@ -52,13 +32,8 @@ router.get('/sucursales', authenticate, requirePermission('edit_zonas'), async (
 router.get('/', authenticate, requirePermission(['view_zonas', 'view_dashboard', 'view_grupos', 'view_sucursales']), async (req, res) => {
   try {
     const db = await getDb();
-    let rows;
-    try {
-      rows = await db.all('SELECT id, nombre, activo, created_at, sucursal_id, sucursal_nombre, es_virtual FROM zonas ORDER BY nombre ASC');
-    } catch {
-      rows = await db.all('SELECT id, nombre, activo, created_at, sucursal_id, sucursal_nombre FROM zonas ORDER BY nombre ASC');
-    }
-    res.json({ data: rows, unified: unifiedEnabled() });
+    const rows = await db.all('SELECT id, nombre, activo, created_at, sucursal_id, sucursal_nombre FROM zonas ORDER BY nombre ASC');
+    res.json({ data: rows });
   } catch (err) {
     console.error('Error al consultar sucursales de redes:', err);
     res.status(500).json({ error: 'No se pudieron consultar las sucursales de redes.' });
@@ -72,15 +47,6 @@ router.post('/', authenticate, requirePermission('edit_zonas'), async (req, res)
     if (typeof nombre !== 'string' || !nombre.trim() || nombre.length > 120) return res.status(400).json({ error: 'El nombre de la sucursal de redes es obligatorio.' });
     const [branchId,branchName] = await resolveLink(req.body);
     await db.run('INSERT INTO zonas (nombre, sucursal_id, sucursal_nombre) VALUES (?, ?, ?)', [nombre.trim(),branchId,branchName]);
-    if (unifiedEnabled()) {
-      try {
-        const inserted = await db.get('SELECT id FROM zonas WHERE nombre = ? LIMIT 1', [nombre.trim()]);
-        if (inserted) await insertAlias(db, inserted.id, nombre.trim());
-      } catch (err) {
-        console.error('No se pudo registrar el alias de la sucursal de redes:', err.message);
-      }
-    }
-    invalidateUnified();
     res.status(201).json({ message: 'Sucursal de redes agregada correctamente.' });
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'Ese nombre o sucursal ya está registrado en redes.' });
@@ -96,7 +62,6 @@ router.delete('/:id', authenticate, requirePermission('edit_zonas'), async (req,
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'ID inválido.' });
     await db.run('DELETE FROM zonas WHERE id = ?', [id]);
-    invalidateUnified();
     res.json({ message: 'Sucursal de redes eliminada.' });
   } catch (err) {
     console.error('Error al eliminar una sucursal de redes:', err);
@@ -122,7 +87,6 @@ router.put('/:id', authenticate, requirePermission('edit_zonas'), async (req, re
       if (err.code === '23505') return res.status(409).json({ error: 'Esa sucursal ya está vinculada a otro registro de redes.' });
       throw err;
     }
-    invalidateUnified();
     res.json({ message: 'Sucursal de redes actualizada correctamente.' });
   } catch (err) {
     if (err.publicMessage) return res.status(err.status).json({ error: err.message });

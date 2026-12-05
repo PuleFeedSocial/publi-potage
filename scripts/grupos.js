@@ -76,12 +76,7 @@
         }
 
         function populateZonas() {
-            const zonas = window._unifiedBranches && (window.unifiedBranchesData || []).length
-                ? [...new Set(window.unifiedBranchesData
-                    .filter(b => b.activo !== false && !b.es_virtual)
-                    .map(b => b.nombre_redes || b.zona || b.ubicacion)
-                    .filter(Boolean))]
-                : [...new Set([...gruposPageData.map(g => g.zona).filter(Boolean), ...(window.zonasData || []).map(z => z.nombre).filter(Boolean)])];
+            const zonas = [...new Set([...gruposPageData.map(g => g.zona).filter(Boolean), ...(window.zonasData || []).map(z => z.nombre).filter(Boolean)])];
             const sel = document.getElementById('grupo-page-zona');
             const current = sel.value;
             sel.innerHTML = '<option value="">Seleccionar...</option><option value="Todos">Todos</option>';
@@ -134,38 +129,15 @@
                     rMarketing.json().then(b => ({ status: rMarketing.status, body: b })),
                     rZonas.json().then(b => ({ status: rZonas.status, body: b }))
                 ]))
-                .then(async ([gruposRes, marketingRes, zonasRes]) => {
+                .then(([gruposRes, marketingRes, zonasRes]) => {
                     if (gruposRes.status !== 200) {
                         if (!silent) tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger">' + (gruposRes.body.error || 'Error') + '</td></tr>';
                         return;
                     }
                     const newGrupos = gruposRes.body.data || [];
                     const newZonas = zonasRes.status === 200 ? (zonasRes.body.data || []) : (window.zonasData || []);
-                    const unifiedFlag = zonasRes.status === 200 && zonasRes.body.unified === true;
-                    let unifiedData = window.unifiedBranchesData || [];
-                    if (unifiedFlag) {
-                        try {
-                            const response = await authFetch(API_BASE + '/api/sucursales-unificadas');
-                            const body = await response.json();
-                            if (response.status === 200) {
-                                unifiedData = body.data || [];
-                                window.unifiedBranchesData = unifiedData;
-                                window._unifiedBranches = true;
-                            } else {
-                                unifiedData = [];
-                                window._unifiedBranches = false;
-                            }
-                        } catch {
-                            unifiedData = [];
-                            window._unifiedBranches = false;
-                        }
-                    } else {
-                        unifiedData = [];
-                        window.unifiedBranchesData = [];
-                        window._unifiedBranches = false;
-                    }
                     const newMarketing = marketingRes.body.data || [];
-                    const snap = JSON.stringify([newGrupos, newZonas, newMarketing, unifiedData]);
+                    const snap = JSON.stringify([newGrupos, newZonas, newMarketing]);
                     if (silent && snap === _lastGruposSnapshot) return;
                     _lastGruposSnapshot = snap;
                     gruposPageData = newGrupos;
@@ -187,16 +159,8 @@
                         }
                     });
                     // Populate zone filter (only active zones)
-                    let zonas;
-                    if (unifiedFlag && unifiedData.length) {
-                        zonas = [...new Set(unifiedData
-                            .filter(b => b.activo !== false && !b.es_virtual)
-                            .map(b => b.nombre_redes || b.zona || b.ubicacion)
-                            .filter(Boolean))];
-                    } else {
-                        zonas = [...new Set([...gruposPageData.map(g => g.zona).filter(Boolean), ...(window.zonasData || []).map(z => z.nombre).filter(Boolean)])];
-                        zonas = zonas.filter(z => window.zonaActiva(z));
-                    }
+                    let zonas = [...new Set([...gruposPageData.map(g => g.zona).filter(Boolean), ...(window.zonasData || []).map(z => z.nombre).filter(Boolean)])];
+                    zonas = zonas.filter(z => window.zonaActiva(z));
                     zonas.sort();
                     const selZona = document.getElementById('grupos-filter-zona');
                     const currentZona = selZona.value;
