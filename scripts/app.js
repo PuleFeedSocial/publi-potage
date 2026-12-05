@@ -1022,6 +1022,7 @@ let chartsInstances = {};
 let marketingData = [];
 let gruposData = [];
 let zonasData = [];
+let unifiedBranchesData = [];
 let historialData = [];
 let filterPeriod = 'all';
 let filterPeriodZonas = 'all';
@@ -1131,9 +1132,53 @@ function isEstatusActivo(estatus) {
 function zonaActiva(nombre) {
   if (!nombre) return true;
   const n = normFilterVal(nombre);
+  if (window._unifiedBranches && unifiedBranchesData.length) {
+    const hit = unifiedBranchesData.find(b =>
+      normFilterVal(b.nombre_redes) === n ||
+      (b.alias || []).some(a => normFilterVal(a) === n) ||
+      normFilterVal(b.zona) === n ||
+      normFilterVal(b.ubicacion) === n
+    );
+    if (hit) return hit.activo !== false;
+  }
   const z = (zonasData || []).find(x => normFilterVal(x.nombre) === n);
   if (!z) return true;
   return z.activo !== false;
+}
+
+function unifiedEnabled() {
+  return window._unifiedBranches === true;
+}
+
+function selectorZoneNames({ activeOnly = true } = {}) {
+  if (unifiedEnabled() && unifiedBranchesData.length) {
+    return [...new Set(unifiedBranchesData
+      .filter(b => b.activo !== false && !b.es_virtual)
+      .map(b => b.nombre_redes || b.zona || b.ubicacion)
+      .filter(Boolean))];
+  }
+  const zonas = [...new Set([
+    ...zonasData.map(r => r.nombre).filter(Boolean),
+    ...marketingData.map(r => r.zona).filter(Boolean)
+  ])];
+  return activeOnly ? zonas.filter(z => zonaActiva(z)) : zonas;
+}
+
+function loadUnifiedBranches() {
+  return apiFetch('/api/sucursales-unificadas').then(({ status, body }) => {
+    if (status !== 200) throw new Error(body.error || 'Vista unificada no disponible.');
+    unifiedBranchesData = body.data || [];
+    window.unifiedBranchesData = unifiedBranchesData;
+    window.unifiedRegions = body.regions || [];
+    window._unifiedBranches = true;
+    if (document.getElementById('mk-zona')) populateSelects();
+    return true;
+  }).catch(() => {
+    unifiedBranchesData = [];
+    window.unifiedBranchesData = [];
+    window._unifiedBranches = false;
+    return false;
+  });
 }
 
 function canEditZonas() {
@@ -1398,10 +1443,7 @@ function populateFilterDropdowns() {
     restoreDashboardFilters();
   }
 
-  let zonas = [...new Set(marketingData.map(r => r.zona).filter(Boolean))];
-  zonasData.forEach(z => { if (z.nombre && !zonas.includes(z.nombre)) zonas.push(z.nombre); });
-  zonas = zonas.filter(z => zonaActiva(z));
-  zonas.sort();
+  const zonas = selectorZoneNames().sort();
 
   const selZona = document.getElementById('filter-zona');
   if (selZona) {
@@ -1807,8 +1849,7 @@ function openBulkModal() {
   document.getElementById('bulk-msj').value = 0;
   document.getElementById('bulk-estatus').value = 'PUBLICADA';
 
-  let zonas = [...new Set(zonasData.map(r => r.nombre).filter(Boolean)), ...new Set(marketingData.map(r => r.zona).filter(Boolean))];
-  zonas = [...new Set(zonas)];
+  const zonas = [...new Set(selectorZoneNames({ activeOnly: false }))];
   const selZona = document.getElementById('bulk-zona');
   selZona.innerHTML = '<option value="">Seleccionar...</option>';
   zonas.forEach(v => {
@@ -1970,12 +2011,14 @@ function loadZonas(silent) {
   const blocking = !silent && !_dashboardInitialLoading && !!(document.getElementById('marketing-table-body') || document.getElementById('zonas-table-body'));
   if (blocking) showPageLoader('Cargando sucursales de redes…');
   return apiFetch('/api/zonas').then(({ status, body }) => {
-    if (status === 200) {
-      const newData = body.data || [];
-      const snap = JSON.stringify(newData);
-      if (silent && snap === _appLastZonasSnapshot) return;
-      _appLastZonasSnapshot = snap;
-      zonasData = newData;
+    if (status !== 200) return;
+    const newData = body.data || [];
+    const snap = JSON.stringify(newData);
+    const unified = body.unified === true;
+    if (silent && snap === _appLastZonasSnapshot && !unified) return;
+    _appLastZonasSnapshot = snap;
+    zonasData = newData;
+    const apply = () => {
       renderZonas();
       if (document.getElementById('marketing-table-body')) applyFilters(false);
       // Poblar select de filtro en vista zonas
@@ -1991,7 +2034,12 @@ function loadZonas(silent) {
         sel.value = current;
       }
       if (document.getElementById('zonas-table-body')) renderZonasDashboard();
-    }
+    };
+    if (unified) return loadUnifiedBranches().finally(apply);
+    unifiedBranchesData = [];
+    window.unifiedBranchesData = [];
+    window._unifiedBranches = false;
+    apply();
   }).finally(() => { if (blocking) hidePageLoader(); });
 }
 
@@ -2012,8 +2060,7 @@ function loadHistorial(silent) {
 }
 
 function populateSelects() {
-  let zonas = [...new Set(zonasData.map(r => r.nombre).filter(Boolean)), ...new Set(marketingData.map(r => r.zona).filter(Boolean))];
-  zonas = [...new Set(zonas)]; // dedup
+  const zonas = [...new Set(selectorZoneNames({ activeOnly: false }))];
 
   const selZona = document.getElementById('mk-zona');
   const currentZona = selZona.value;
