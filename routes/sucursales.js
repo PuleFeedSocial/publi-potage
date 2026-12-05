@@ -6,6 +6,8 @@ router.use(authenticate, mutation);
 router.use(validateFields(["empresa","ubicacion"], ["empresa","ubicacion","direccion","contacto","horario","zona"], [], []));
 validateRow(router, 'Sucursales', 'I');
 const { logAction } = require('./logs');
+const branches = require('../services/product-branches');
+const branchWrite = require('../services/branches-write');
 
 const SHEET_ID = process.env.GOOGLE_SHEET_ID;
 const SHEET_NAME = 'Sucursales';
@@ -72,7 +74,31 @@ function rowToSucursal(row, i) {
     lat: (row[7] || '').trim() || null,
     lng: (row[8] || '').trim() || null
   };
-  return {...branch,precio_id:require('../services/product-branches').branchId(branch)};
+  const id = branches.branchId(branch);
+  return {...branch,id,precio_id:id};
+}
+
+function bodyToBranch(body) {
+  const branch = {
+    empresa: String(body.empresa || '').trim(),
+    ubicacion: String(body.ubicacion || '').trim(),
+    direccion: String(body.direccion || '').trim(),
+    contacto: String(body.contacto || '').trim(),
+    horario: String(body.horario || '').trim(),
+    zona: String(body.zona || '').trim(),
+    activo: body.activo !== false && body.activo !== 'false'
+  };
+  return { ...branch, precio_id: branches.branchId(branch), id: branches.branchId(branch) };
+}
+
+function appendedRow(response) {
+  const range = response?.data?.updates?.updatedRange || '';
+  const match = range.match(/![A-Z]+(\d+)/);
+  return match ? Number(match[1]) : null;
+}
+
+function withWarnings(payload, warnings) {
+  return warnings && warnings.length ? { ...payload, warning: warnings.join(' ') } : payload;
 }
 
 router.get('/', requirePermission(["view_sucursales"]), async (req, res) => {
@@ -97,9 +123,9 @@ router.get('/', requirePermission(["view_sucursales"]), async (req, res) => {
     cacheRevision = readRevision;
     cache = data;
     cacheTime = Date.now();
-    res.json({ data });
+    res.json({ data, unified: branchWrite.enabled() });
   } catch (err) {
-    if (cache && cacheRevision === revision() && Date.now() - cacheTime < 300000) return res.json({ data: cache, stale: true, warning: 'Datos guardados: no se pudo actualizar Google Sheets.' });
+    if (cache && cacheRevision === revision() && Date.now() - cacheTime < 300000) return res.json({ data: cache, stale: true, unified: branchWrite.enabled(), warning: 'Datos guardados: no se pudo actualizar Google Sheets.' });
     sheetError(res, err);
   }
 });
@@ -115,16 +141,19 @@ router.post('/', requirePermission('edit_sucursales'), async (req, res) => {
     const latV = lat === undefined || lat === null || lat === '' ? '' : String(lat);
     const lngV = lng === undefined || lng === null || lng === '' ? '' : String(lng);
 
-    await s.spreadsheets.values.append({
+    const response = await s.spreadsheets.values.append({
       spreadsheetId: SHEET_ID, range: SHEET_NAME + '!A:I',
       valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS',
       resource: { values: [[empresa, ubicacion, direccion || '', contacto || '', horario || '', zona || '', activoValue, latV, lngV]] }
     });
     invalidateCache();
 
+    const newBranch = bodyToBranch(req.body);
+    const warnings = await branchWrite.syncBranchCreate({ branch: newBranch, zona: req.body.zona, regionId: req.body.region_id });
+
     logAction(req.user.id, req.user.email, 'Creación de sucursal', `Sucursal: ${ubicacion || ''} (${empresa || ''})`, req.ip);
 
-    res.status(201).json({ message: 'Sucursal agregada correctamente.' });
+    res.status(201).json(withWarnings({ message: 'Sucursal agregada correctamente.', rowIndex: appendedRow(response) }, warnings));
   } catch (err) {
     sheetError(res, err);
   }
@@ -150,9 +179,13 @@ router.put('/:rowIndex', requirePermission('edit_sucursales'), async (req, res) 
     });
     invalidateCache();
 
+    const before = rowToSucursal(req.sheetRow, rowIndex - 1);
+    const after = bodyToBranch(req.body);
+    const warnings = await branchWrite.syncBranchUpdate({ before, after, zona: req.body.zona, regionId: req.body.region_id });
+
     logAction(req.user.id, req.user.email, 'Edición de sucursal', `Fila #${rowIndex}, Sucursal: ${ubicacion || ''}`, req.ip);
 
-    res.json({ message: 'Sucursal actualizada correctamente.' });
+    res.json(withWarnings({ message: 'Sucursal actualizada correctamente.' }, warnings));
   } catch (err) {
     sheetError(res, err);
   }
@@ -175,9 +208,12 @@ router.delete('/:rowIndex', requirePermission('edit_sucursales'), async (req, re
     });
     invalidateCache();
 
+    const before = rowToSucursal(req.sheetRow, rowIndex - 1);
+    const warnings = await branchWrite.syncBranchDelete({ branch: before });
+
     logAction(req.user.id, req.user.email, 'Eliminación de sucursal', `Fila #${rowIndex} eliminada`, req.ip);
 
-    res.json({ message: 'Sucursal eliminada correctamente.' });
+    res.json(withWarnings({ message: 'Sucursal eliminada correctamente.' }, warnings));
   } catch (err) {
     sheetError(res, err);
   }

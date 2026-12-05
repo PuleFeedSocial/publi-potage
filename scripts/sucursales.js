@@ -1,7 +1,37 @@
         const EMPRESAS = ['Pluma Blanca SRL', 'Potage SRL', 'El Triángulo S.A', 'La Sorpresa SRL'];
 let sucursalesData = [];
         let sucursalesZonasData = [];
+        let sucursalesUnificadasData = [];
+        let sucursalesRegiones = [];
         const ZONA_OTRO = '__OTRO__';
+
+        function unifiedEntryFor(s) {
+            return (sucursalesUnificadasData || []).find(b => b.id === s.precio_id || b.precio_id === s.precio_id) || null;
+        }
+
+        function sucursalZonaName(s) {
+            const unified = unifiedEntryFor(s);
+            return (unified && unified.nombre_redes) || s.zona || '';
+        }
+
+        function fillRegionSelect() {
+            const wrap = document.getElementById('sucursal-region-wrap');
+            const sel = document.getElementById('sucursal-region');
+            if (!wrap || !sel) return;
+            const enabled = window._unifiedBranches === true && (sucursalesRegiones || []).length > 0;
+            wrap.classList.toggle('d-none', !enabled);
+            const current = sel.value;
+            sel.innerHTML = '<option value="">Sin región</option>';
+            if (enabled) {
+                sucursalesRegiones.forEach(r => {
+                    const opt = document.createElement('option');
+                    opt.value = r.region_id;
+                    opt.textContent = r.nombre_region || r.region_id;
+                    sel.appendChild(opt);
+                });
+            }
+            sel.value = current;
+        }
 
         function fillEmpresaSelects() {
             const formSel = document.getElementById('sucursal-empresa');
@@ -26,10 +56,15 @@ let sucursalesData = [];
         }
 
 function fillZonaSelects() {
-            const zonas = [...new Set([
-                ...sucursalesData.map(s => s.zona).filter(Boolean),
-                ...(sucursalesZonasData || []).map(z => z.nombre).filter(Boolean)
-            ])].sort();
+            const zonas = window._unifiedBranches === true && (sucursalesUnificadasData || []).length
+                ? [...new Set(sucursalesUnificadasData
+                    .filter(b => b.activo !== false && !b.es_virtual)
+                    .map(b => b.nombre_redes || b.zona || b.ubicacion)
+                    .filter(Boolean))].sort()
+                : [...new Set([
+                    ...sucursalesData.map(s => s.zona).filter(Boolean),
+                    ...(sucursalesZonasData || []).map(z => z.nombre).filter(Boolean)
+                ])].sort();
             const formSel = document.getElementById('sucursal-zona');
             const current = formSel.value;
             formSel.innerHTML = '<option value="">Sin zona (OTRO)</option>';
@@ -56,6 +91,34 @@ function fillZonaSelects() {
 
 let _lastSucursalesSnapshot = '';
         const pageLoad = (task, message) => (typeof PageLoader !== 'undefined' ? PageLoader.track(task, message) : Promise.resolve().then(task));
+        function applySucursalesData(sucRes, zonasRes, unifiedRes, silent) {
+            const tbody = document.getElementById('sucursales-table-body');
+            const cols = 8;
+            if (sucRes.status !== 200) {
+                if (!silent) tbody.innerHTML = '<tr><td colspan="' + cols + '" class="text-center text-danger">' + escHtml(sucRes.body.error || 'Error') + '</td></tr>';
+                return;
+            }
+            const newData = sucRes.body.data || [];
+            const newZonas = zonasRes.status === 200 ? (zonasRes.body.data || []) : sucursalesZonasData;
+            const unifiedOk = unifiedRes && unifiedRes.status === 200;
+            const unified = unifiedOk ? (unifiedRes.body.data || []) : [];
+            const snap = JSON.stringify([newData, newZonas, unified]);
+            if (silent && snap === _lastSucursalesSnapshot) return;
+            _lastSucursalesSnapshot = snap;
+            sucursalesData = newData;
+            sucursalesZonasData = newZonas;
+            sucursalesUnificadasData = unified;
+            sucursalesRegiones = unifiedOk ? (unifiedRes.body.regions || []) : [];
+            window.unifiedBranchesData = unified;
+            window.unifiedRegions = sucursalesRegiones;
+            window._unifiedBranches = unifiedOk;
+            fillEmpresaSelects();
+            fillZonaSelects();
+            fillRegionSelect();
+            renderSucursales();
+            document.getElementById('sucursales-count').innerText = sucursalesData.length;
+        }
+
         function loadSucursales(silent) {
             const tbody = document.getElementById('sucursales-table-body');
             const cols = 8;
@@ -69,22 +132,13 @@ let _lastSucursalesSnapshot = '';
                     rZonas.json().then(b => ({ status: rZonas.status, body: b }))
                 ]))
                 .then(([sucRes, zonasRes]) => {
-                    if (sucRes.status !== 200) {
-                        if (!silent) tbody.innerHTML = '<tr><td colspan="' + cols + '" class="text-center text-danger">' + escHtml(sucRes.body.error || 'Error') + '</td></tr>';
-                        return;
+                    if (zonasRes.status === 200 && zonasRes.body.unified === true) {
+                        return authFetch(API_BASE + '/api/sucursales-unificadas')
+                            .then(r => r.json().then(b => ({ status: r.status, body: b })))
+                            .catch(() => null)
+                            .then(unifiedRes => applySucursalesData(sucRes, zonasRes, unifiedRes, silent));
                     }
-                    const newData = sucRes.body.data || [];
-                    const newZonas = zonasRes.status === 200 ? (zonasRes.body.data || []) : sucursalesZonasData;
-                    const snap = JSON.stringify([newData, newZonas]);
-                    if (silent && snap === _lastSucursalesSnapshot) return;
-                    _lastSucursalesSnapshot = snap;
-                    sucursalesData = newData;
-                    sucursalesZonasData = newZonas;
-                    fillEmpresaSelects();
-                    fillZonaSelects();
-                    renderSucursales();
-                    document.getElementById('sucursales-count').innerText = sucursalesData.length;
-    
+                    return applySucursalesData(sucRes, zonasRes, null, silent);
                 })
                 .catch(() => {
                     if (!silent) tbody.innerHTML = '<tr><td colspan="' + cols + '" class="text-center text-muted">Error de conexión</td></tr>';
@@ -101,8 +155,8 @@ let _lastSucursalesSnapshot = '';
             if (empresaFilter) filtered = filtered.filter(s => s.empresa === empresaFilter);
             if (zonaFilter) {
                 filtered = zonaFilter === ZONA_OTRO
-                    ? filtered.filter(s => !s.zona)
-                    : filtered.filter(s => s.zona === zonaFilter);
+                    ? filtered.filter(s => !sucursalZonaName(s))
+                    : filtered.filter(s => sucursalZonaName(s) === zonaFilter);
             }
             if (search) {
                 filtered = filtered.filter(s =>
@@ -111,7 +165,7 @@ let _lastSucursalesSnapshot = '';
                     (s.direccion || '').toLowerCase().includes(search) ||
                     (s.contacto || '').toLowerCase().includes(search) ||
                     (s.horario || '').toLowerCase().includes(search) ||
-                    (s.zona || '').toLowerCase().includes(search)
+                    sucursalZonaName(s).toLowerCase().includes(search)
                 );
             }
 
@@ -122,8 +176,9 @@ let _lastSucursalesSnapshot = '';
                 const tr = document.createElement('tr');
                 tr.style.animation = 'fadeSlideUp 0.3s ease-out forwards';
                 tr.style.animationDelay = (i * 0.03) + 's';
-                const zonaDisplay = s.zona
-                    ? '<span class="badge-zone zone-' + escHtml(s.zona.toLowerCase().replace(/ /g, '-')) + '">' + escHtml(s.zona) + '</span>'
+                const zonaName = sucursalZonaName(s);
+                const zonaDisplay = zonaName
+                    ? '<span class="badge-zone zone-' + escHtml(zonaName.toLowerCase().replace(/ /g, '-')) + '">' + escHtml(zonaName) + '</span>'
                     : '<span class="badge-zone zone-otro">OTRO</span>';
                 const activoBadge = s.activo !== false
                     ? '<span class="badge-estatus est-publicada">Activo</span>'
@@ -136,7 +191,7 @@ let _lastSucursalesSnapshot = '';
                     <td class="small text-muted">${escHtml(s.horario || '—')}</td>
                     <td class="text-center">${zonaDisplay}</td>
                     <td class="text-center">
-                        <small class="d-block text-muted">${escHtml((()=>{const marketing=sucursalesZonasData.find(z=>z.sucursal_id===s.precio_id);return marketing?'Redes: '+marketing.nombre+' · '+(marketing.activo===false?'Inactivo':'Activo'):'Sin vínculo de redes';})())}</small>
+                        <small class="d-block text-muted">${escHtml((()=>{const unified=unifiedEntryFor(s);if(unified)return unified.nombre_redes?'Redes: '+unified.nombre_redes+' · '+(unified.activo===false?'Inactivo':'Activo'):'Sin vínculo de redes';const marketing=sucursalesZonasData.find(z=>z.sucursal_id===s.precio_id);return marketing?'Redes: '+marketing.nombre+' · '+(marketing.activo===false?'Inactivo':'Activo'):'Sin vínculo de redes';})())}</small>
                     </td>
                 `;
                 makeTableRowInteractive(tr, () => openSucursalDetailModal(s.rowIndex), 'Ver detalle de ' + (s.ubicacion || 'sucursal'));
@@ -156,6 +211,8 @@ let _lastSucursalesSnapshot = '';
             document.getElementById('sucursal-activo').value = 'true';
             fillEmpresaSelects();
             fillZonaSelects();
+            fillRegionSelect();
+            document.getElementById('sucursal-region').value = '';
             new bootstrap.Modal(document.getElementById('sucursalModal')).show();
         }
 
@@ -179,6 +236,10 @@ let _lastSucursalesSnapshot = '';
             const existing = rowIndex ? sucursalesData.find(x => String(x.rowIndex) === String(rowIndex)) : null;
             const lat = existing ? (existing.lat || '') : '';
             const lng = existing ? (existing.lng || '') : '';
+            const regionWrap = document.getElementById('sucursal-region-wrap');
+            const regionId = regionWrap && !regionWrap.classList.contains('d-none') ? document.getElementById('sucursal-region').value : '';
+            const payload = { empresa, ubicacion, direccion, contacto, horario, zona, activo, lat, lng };
+            if (regionId) payload.region_id = regionId;
 
             const originalHtml = btn.innerHTML;
             btn.disabled = true;
@@ -187,7 +248,7 @@ let _lastSucursalesSnapshot = '';
             authFetch(API_BASE + url, {
                 method,
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ empresa, ubicacion, direccion, contacto, horario, zona, activo, lat, lng })
+                body: JSON.stringify(payload)
             })
                 .then(r => r.json())
                 .then(res => {
@@ -195,7 +256,8 @@ let _lastSucursalesSnapshot = '';
                     btn.innerHTML = originalHtml;
                     if (res.error) return alert(res.error);
                     bootstrap.Modal.getInstance(document.getElementById('sucursalModal')).hide();
-                    showToast(res.message || 'Sucursal guardada', 'success');
+                    if (res.warning) showToast(res.warning, 'warning');
+                    else showToast(res.message || 'Sucursal guardada', 'success');
                     loadSucursales();
                 })
                 .catch(() => {
@@ -217,8 +279,11 @@ let _lastSucursalesSnapshot = '';
             document.getElementById('sucursal-contacto').value = s.contacto || '';
             document.getElementById('sucursal-horario').value = s.horario || '';
             fillZonaSelects();
-            document.getElementById('sucursal-zona').value = s.zona || '';
+            document.getElementById('sucursal-zona').value = sucursalZonaName(s);
             document.getElementById('sucursal-activo').value = s.activo !== false ? 'true' : 'false';
+            fillRegionSelect();
+            const unified = unifiedEntryFor(s);
+            document.getElementById('sucursal-region').value = (unified && unified.region_id) || '';
             new bootstrap.Modal(document.getElementById('sucursalModal')).show();
         }
 
@@ -241,13 +306,17 @@ let _lastSucursalesSnapshot = '';
             const footer = document.getElementById('sucursalDetailFooter');
             const modalEl = document.getElementById('sucursalDetailModal');
             if (!s || !body || !footer || !modalEl) return;
+            const unified = unifiedEntryFor(s);
             const marketing = sucursalesZonasData.find(z => z.sucursal_id === s.precio_id);
-            const redes = marketing ? marketing.nombre + ' · ' + (marketing.activo === false ? 'Inactivo' : 'Activo') : 'Sin vínculo de redes';
-            const zona = s.zona || 'OTRO';
+            const redes = unified
+                ? (unified.nombre_redes ? unified.nombre_redes + ' · ' + (unified.activo === false ? 'Inactivo' : 'Activo') : 'Sin vínculo de redes')
+                : (marketing ? marketing.nombre + ' · ' + (marketing.activo === false ? 'Inactivo' : 'Activo') : 'Sin vínculo de redes');
+            const zona = sucursalZonaName(s) || 'OTRO';
             const activo = s.activo !== false
                 ? '<span class="badge-estatus est-publicada">Activo</span>'
                 : '<span class="badge-estatus est-eliminada">Inactivo</span>';
             const cell = (label, value, extra = '') => '<div class="col-12 col-md-6"><div class="text-muted small">' + escHtml(label) + '</div><div class="fw-medium text-break ' + extra + '">' + value + '</div></div>';
+            const regionCell = unified ? cell('Región', escHtml(unified.region_nombre || '—')) : '';
             body.innerHTML = '<div class="row g-3">' +
                 cell('Empresa', escHtml(s.empresa || '—')) +
                 cell('Ubicación', escHtml(s.ubicacion || '—')) +
@@ -256,6 +325,7 @@ let _lastSucursalesSnapshot = '';
                 cell('Horario', escHtml(s.horario || '—')) +
                 cell('Zona', '<span class="badge-zone zone-' + escHtml(zona.toLowerCase().replace(/ /g, '-')) + '">' + escHtml(zona) + '</span>') +
                 cell('Estado', activo) +
+                regionCell +
                 cell('Sucursal de redes', escHtml(redes)) +
                 '</div>';
             const canEdit = hasPermission('edit_sucursales');

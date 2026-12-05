@@ -250,4 +250,37 @@ async function writeNow(kind,method,input,client=getClient()) {
     await client.spreadsheets.values.append({spreadsheetId:SPREADSHEET_ID,range:`'${schema.tab}'!A:${String.fromCharCode(64+schema.fields.length)}`,valueInputOption:'RAW',insertDataOption:'INSERT_ROWS',requestBody:{values}});
   }
 }
-module.exports={read,write,saveRegion,connection,schemas,parse,validate,activeValue};
+async function updateLocalRows(rows,client=getClient()){
+  if(!rows.length)return;
+  const metadata=await client.spreadsheets.get({spreadsheetId:SPREADSHEET_ID,fields:'sheets.properties'});
+  const sheetId=metadata.data.sheets?.find(s=>s.properties.title===schemas.locales.tab)?.properties.sheetId;
+  if(sheetId===undefined)throw fail('No se encontró la pestaña Locales.',409);
+  const requests=rows.map(({row,values})=>({updateCells:{
+    start:{sheetId,rowIndex:row._row-1,columnIndex:0},
+    rows:[{values:values.map(v=>v===''||v==null?{}:{userEnteredValue:{stringValue:String(v)}})}],
+    fields:'userEnteredValue'
+  }}));
+  await client.spreadsheets.batchUpdate({spreadsheetId:SPREADSHEET_ID,requestBody:{requests}});
+}
+async function moveLocalToRegion(branchId,branchName,regionId,client=getClient()){
+  const all=await read(client);
+  if(!all.regiones.some(r=>r.region_id===regionId))throw fail('La región no existe.',409);
+  const name=String(branchName||'').trim();
+  if(!name)throw fail('Indicá el nombre de la sucursal.');
+  const current=all.locales.find(r=>r.local_id===branchId);
+  if(current){
+    await updateLocalRows([{row:current,values:[branchId,name,regionId]}],client);
+    return;
+  }
+  await write('locales','POST',{local_id:branchId,nombre_local:name,region_id:regionId},client);
+}
+async function remapLocalBranch(oldId,newId,branchName,client=getClient()){
+  if(oldId===newId)return 0;
+  const all=await read(client);
+  const rows=all.locales.filter(r=>r.local_id===oldId);
+  if(!rows.length)return 0;
+  if(all.locales.some(r=>r.local_id===newId))throw fail('La nueva identidad ya existe en Locales.',409);
+  await updateLocalRows(rows.map(row=>({row,values:[newId,branchName,row.region_id]})),client);
+  return rows.length;
+}
+module.exports={read,write,saveRegion,connection,schemas,parse,validate,activeValue,moveLocalToRegion,remapLocalBranch};
