@@ -5,8 +5,29 @@ async function openPriceArtwork(){
  if(productsBusy)return;
  artworkRegion=pe('product-region').value;
  if(!artworkRegion){productStatus('Seleccioná una región para generar su imagen.',true);return;}
- ae('artwork-template').value=activeProductTypeFilter==='pollos'?'pollos':'costa';
  ae('artwork-dialog').showModal();await refreshPriceArtwork();
+}
+function compatibleArtworkTemplates(){
+ if(!artworkData)return [];
+ const templates=[];
+ try{const first=PriceArtwork.candidates(artworkData,artworkRegion)[0];if(first)PriceArtwork.rows(artworkData,artworkRegion,[first],{allowEmpty:true}),templates.push('costa');}catch{}
+ try{ChickenCatalog.publish(artworkData,artworkRegion);templates.push('pollos');}catch{}
+ return templates;
+}
+function syncArtworkTemplates(){
+ const select=ae('artwork-template'),compatible=compatibleArtworkTemplates(),previous=select.value;
+ select.replaceChildren();
+ if(compatible.includes('costa'))select.add(new Option('Huevos','costa'));
+ if(compatible.includes('pollos'))select.add(new Option('Pollos','pollos'));
+ if(!compatible.length){
+  select.add(new Option('Sin plantilla compatible',''));
+  select.disabled=true;
+  return false;
+ }
+ select.disabled=false;
+ const preferred=activeProductTypeFilter==='pollos'?'pollos':'costa';
+ select.value=compatible.includes(previous)?previous:compatible.includes(preferred)?preferred:compatible[0];
+ return true;
 }
 async function refreshPriceArtwork(){
  const version=++artworkVersion;artworkReady=false;artworkData=null;artworkBranches=[];artworkCompanies=[];artworkDirectory=[];
@@ -30,6 +51,11 @@ async function refreshPriceArtwork(){
   ae('artwork-region-name').textContent=region?.nombre_region||'Región no disponible';
   artworkBranches=PriceArtwork.branches(body,artworkRegion,artworkDirectory,artworkCompany||undefined);
   ae('artwork-refresh').disabled=false;
+  if(!syncArtworkTemplates()){
+   ae('artwork-description').textContent='Esta tabla es personalizada. Podés generar el texto para publicar, pero no una imagen: las plantillas solo admiten huevos estándar o las 7 presentaciones de pollos.';
+   ae('artwork-status').textContent='No hay una plantilla de imagen compatible con los productos de esta región.';
+   return;
+  }
   buildArtworkSelections();
  }catch(error){if(version===artworkVersion)ae('artwork-status').textContent=error.name==='TimeoutError'?'La hoja tardó en responder. Pulsá Actualizar precios para reintentar.':error.message;}
  finally{if(typeof PageLoader!=='undefined')PageLoader.hide();if(version===artworkVersion)ae('artwork-refresh').disabled=false;}
@@ -39,6 +65,13 @@ function selectArtworkCompany(){
  artworkCompany=ae('artwork-company').value;
  try{
   artworkBranches=PriceArtwork.branches(artworkData,artworkRegion,artworkDirectory,artworkCompany||undefined);
+  if(!syncArtworkTemplates()){
+   artworkReady=false;artworkPages=[];artworkImage=null;
+   ae('artwork-download').disabled=true;ae('artwork-preview').hidden=true;ae('artwork-page-picker').hidden=true;ae('artwork-selections').replaceChildren();
+   ae('artwork-description').textContent='Esta tabla es personalizada. Podés generar el texto para publicar, pero no una imagen: las plantillas solo admiten huevos estándar o las 7 presentaciones de pollos.';
+   ae('artwork-status').textContent='No hay una plantilla de imagen compatible con los productos de esta región.';
+   return;
+  }
   buildArtworkSelections();
  }catch(error){
   artworkVersion++;artworkReady=false;artworkPages=[];artworkImage=null;artworkBranches=[];
@@ -48,7 +81,8 @@ function selectArtworkCompany(){
 function buildArtworkSelections(){
  const company=currentArtworkCompany();
  const rule='Hasta 3 sedes: dirección y contacto. Más de 3: sede y teléfono.';
- ae('artwork-description').textContent=company.name+' · '+(ae('artwork-template').value==='pollos'?'Pollos: 7 presentaciones, sin mezclar con huevos. '+rule+' Formato horizontal 2240 × 1880 px. Cada presentación mantiene su precio independiente.':'Elegí los huevos estándar que se publicarán; podés dejar filas sin producto. '+rule+' Formato horizontal 2240 × 1880 px. Maple de 30 huevos · cajón de 12 maples.');
+ const incomplete=PriceArtwork.incompleteBranches(artworkBranches);
+ ae('artwork-description').textContent=company.name+' · '+(ae('artwork-template').value==='pollos'?'Pollos: 7 presentaciones, sin mezclar con huevos. '+rule+' Formato horizontal 2240 × 1880 px. Cada presentación mantiene su precio independiente.':'Elegí los huevos estándar que se publicarán; podés dejar filas sin producto. '+rule+' Formato horizontal 2240 × 1880 px. Maple de 30 huevos · cajón de 12 maples.')+(incomplete.length?' '+incomplete.map(branch=>branch.ubicacion).join(', ')+' tiene dirección o contacto pendiente; la imagen mostrará un aviso para esa sucursal.':'');
  artworkVersion++;artworkReady=false;ae('artwork-download').disabled=true;
  if(ae('artwork-template').value==='pollos'){ae('artwork-selections').replaceChildren();renderChickenArtwork();return;}
  const template=PriceArtwork.templates[ae('artwork-template').value],root=ae('artwork-selections');root.replaceChildren();

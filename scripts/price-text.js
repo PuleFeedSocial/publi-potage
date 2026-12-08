@@ -29,9 +29,15 @@
   if(!links.length)throw Error('La sucursal seleccionada no pertenece a esta región o no hay sucursales vinculadas. Revisá Regiones.');
   const branches=links.map(l=>{const matches=directory.filter(b=>b.id===l.local_id);if(matches.length!==1)throw Error('Revisá el vínculo de '+l.nombre_local+' en Regiones.');return matches[0];}).filter(b=>b.activo!==false).sort((a,b)=>a.ubicacion.localeCompare(b.ubicacion,'es'));
   if(!branches.length)throw Error('No hay sucursales activas para publicar con estos filtros.');
-  for(const b of branches)if(!b.direccion?.trim()||!b.contacto?.trim()||!b.horario?.trim())throw Error('Completá dirección, contacto y horario de '+b.ubicacion+' en Sucursales.');
-  const details=branches.map(b=>`📍 ${branch?'Sucursal':'Sede'} ${b.ubicacion}\n🗺️ Dirección: ${b.direccion}\n⏰ Horarios: ${b.horario}\n📱 WhatsApp: ${b.contacto}`);
-  return {text:['🛒 NUESTROS PRECIOS MAYORISTAS Y MINORISTAS:',...blocks,'⚠️ (Sujeto a disponibilidad de stock)',branch?'👇 ¡Vení a visitarnos! Te esperamos en nuestra sucursal: 👇':'👇 ¡Vení a visitarnos! Te esperamos en nuestras sucursales: 👇',...details,'🚚 ¡Acercate a tu punto de venta más cercano o mandanos un mensajito para consultar stock! Tu consulta no molesta. 💛'].join('\n\n'),omitted,regionName:r.nombre_region};
+  const incompleteBranches=branches.filter(b=>!b.direccion?.trim()||!b.contacto?.trim()||!b.horario?.trim());
+  const details=branches.map(b=>{
+   const lines=[`📍 ${branch?'Sucursal':'Sede'} ${b.ubicacion}`];
+   if(b.direccion?.trim())lines.push(`🗺️ Dirección: ${b.direccion}`);
+   if(b.horario?.trim())lines.push(`⏰ Horarios: ${b.horario}`);
+   if(b.contacto?.trim())lines.push(`📱 WhatsApp: ${b.contacto}`);
+   return lines.join('\n');
+  });
+  return {text:['🛒 NUESTROS PRECIOS MAYORISTAS Y MINORISTAS:',...blocks,'⚠️ (Sujeto a disponibilidad de stock)',branch?'👇 ¡Vení a visitarnos! Te esperamos en nuestra sucursal: 👇':'👇 ¡Vení a visitarnos! Te esperamos en nuestras sucursales: 👇',...details,'🚚 ¡Acercate a tu punto de venta más cercano o mandanos un mensajito para consultar stock! Tu consulta no molesta. 💛'].join('\n\n'),omitted,regionName:r.nombre_region,incompleteBranches};
  }
  if(typeof module!=='undefined'&&module.exports)module.exports={build};else root.PriceText={build};
 })(typeof globalThis!=='undefined'?globalThis:this);
@@ -51,7 +57,7 @@ if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()
    if(prices.status!==200||branches.status!==200)throw Error('No se pudieron actualizar los datos. Cerrá y volvé a intentar.');
    const result=PriceText.build(prices.body,branches.body.data||[],filters);
    el('price-text-content').value=result.text;el('price-text-copy').disabled=false;
-   el('price-text-status').textContent='Región '+result.regionName+' · Se aplicaron los filtros actuales.'+(result.omitted?' Se omitieron '+result.omitted+' productos sin precios cargados.':'');
+   el('price-text-status').textContent='Región '+result.regionName+' · Se aplicaron los filtros actuales.'+(result.omitted?' Se omitieron '+result.omitted+' productos sin precios cargados.':'')+(result.incompleteBranches.length?' '+result.incompleteBranches.map(b=>b.ubicacion).join(', ')+' tiene datos de sucursal incompletos; el texto incluye únicamente los datos disponibles.':'');
   }catch(error){if(request===version)el('price-text-status').textContent=error.name==='TimeoutError'?'La consulta tardó demasiado. Cerrá y volvé a intentar.':error.message;}
  };
  el('price-text-copy').onclick=async()=>{

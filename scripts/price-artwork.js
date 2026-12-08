@@ -14,8 +14,13 @@
    return matches[0];
   }).filter(b=>b.activo!==false).filter(b=>!key||companyKey(b.empresa)===key);
   if(!result.length)throw Error(key?'Esta empresa no tiene sucursales activas en esta región.':'Esta región no tiene sucursales activas para publicar.');
-  for(const branch of result)if((result.length<=3&&!String(branch.direccion||'').trim())||!String(branch.contacto||'').trim())throw Error('Completá '+(result.length<=3?'dirección y contacto':'el contacto')+' de '+branch.ubicacion+' en Sucursales.');
-  return result.sort((a,b)=>a.ubicacion.localeCompare(b.ubicacion,'es'));
+  return result.sort((a,b)=>a.ubicacion.localeCompare(b.ubicacion,'es')).map(branch=>{
+   const missingAddress=!String(branch.direccion||'').trim(),missingContact=!String(branch.contacto||'').trim();
+   return {...branch,_incompleteDetails:missingAddress||missingContact,direccion:missingAddress?'Consultá por WhatsApp':branch.direccion,contacto:missingContact?'Consultá en sucursal':branch.contacto};
+  });
+ }
+ function incompleteBranches(branches){
+  return (branches||[]).filter(branch=>branch._incompleteDetails);
  }
  function companies(data,id,directory){
   const links=(data.locales||[]).filter(r=>r.region_id===id);
@@ -43,6 +48,6 @@
    return row;
   });
  }
- const api={templates,candidates,rows,branches,companies,normal};
+ const api={templates,candidates,rows,branches,companies,incompleteBranches,normal};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PriceArtwork=api;
  })(typeof globalThis!=='undefined'?globalThis:this);
