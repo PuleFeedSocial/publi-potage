@@ -12,6 +12,7 @@
   "styles/dashboard.css",
   "scripts/dashboard-events.js",
   "scripts/generador-imagenes-events.js",
+  "scripts/plantillas-admin.js",
   "scripts/grupos.js",
   "styles/grupos.css",
   "scripts/grupos-events.js",
