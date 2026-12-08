@@ -64,6 +64,18 @@ async function loadProducts() {
   } catch (e) { productsData = null; pe('product-tables').replaceChildren(); pe('product-locals').replaceChildren(); pe('product-controls').hidden = true; pe('product-new').disabled = true; productStatus(e.name === 'TimeoutError' ? 'La hoja tardó en responder. Volvé a intentar.' : e.message, true); }
   finally { productsBusy = false; pe('products-refresh').disabled = false; }
 }
+async function loadProductBranches() {
+  try {
+    const { status, body } = await apiFetch('/api/productos/sucursales', { signal: AbortSignal.timeout(15000) });
+    if (status !== 200) throw Error();
+    productBranches = body.data || []; branchCatalogError = '';
+    // La información de sucursales mejora las etiquetas y los generadores, pero
+    // no debe retrasar ni impedir que se vean los precios por región.
+    if (productsData) { rebuildProductLocals(); renderProductRegion(); }
+  } catch {
+    branchCatalogError = 'No pudimos cargar Sucursales. Actualizá la página para reintentar. Los precios siguen disponibles.';
+  }
+}
 function renderProducts() {
   const select = pe('product-region'), previous = select.value || new URLSearchParams(location.search).get('region');
   const regions = (productsData.regiones || []).filter(r => canEditProducts() || r.activa === 'Sí');
@@ -271,7 +283,8 @@ async function initProductosPage() {
   if (pe('product-delete')) pe('product-delete').onclick = () => saveProduct(true);
   await loadMyPermissions();
   if (pe('product-new')) pe('product-new').hidden = !canEditProducts();
-  try { const { status, body } = await apiFetch('/api/productos/sucursales', { signal: AbortSignal.timeout(15000) }); if (status !== 200) throw Error(); productBranches = body.data || []; } catch { branchCatalogError = 'No pudimos cargar Sucursales. Actualizá la página para reintentar. Los precios siguen disponibles.'; }
+  // No bloqueamos los precios por una consulta secundaria al directorio.
+  void loadProductBranches();
   await loadProducts();
 }
 document.addEventListener('DOMContentLoaded', () => {
