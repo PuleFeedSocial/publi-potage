@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Harness renderer plantilla</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
   body{font-family:Inter,Arial,sans-serif;margin:16px;background:#f6f6f6;color:#222}
   .row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
@@ -20,7 +23,7 @@
 </head>
 <body>
   <h1>Harness plantilla (local)</h1>
-  <p class="small">Carga <code>dev/fixtures/potage-huevos.json</code> y el fondo. No enlazar desde la app.</p>
+  <p class="small">Carga <code>dev/fixtures/potage-huevos.json</code> y el fondo. No enlazar desde la app. Si no hay internet, Inter (Google Fonts) puede faltar: se mostrará aviso y se usará Arial como fallback.</p>
   <div class="panel">
     <label>Opacidad superposición (render sobre referencia): <span id="opv">50</span>%</label>
     <input id="opacity" type="range" min="0" max="100" value="50" style="width:320px">
@@ -100,7 +103,7 @@
       solo.width = r.canvas.width; solo.height = r.canvas.height;
       solo.getContext('2d').drawImage(r.canvas, 0, 0);
       out.style.opacity = (Number(opacity.value)/100).toFixed(2);
-      const allWarnings = [].concat(r.warnings || []);
+      const allWarnings = [].concat(fontWarning, r.warnings || []);
       warningsEl.textContent = (allWarnings.length ? JSON.stringify(allWarnings, null, 2) : 'Sin warnings') + '\n\nDatos: B1 4700/56400, B2 4400/52800, B3 3800/45600, C1 4800/57600, C2 4500/54000, C3 3900/46800. Sede: Av Presidente Alfonsin 1216.';
       setStatus('Listo. Salida ' + r.canvas.width + 'x' + r.canvas.height + ' | Warnings: ' + allWarnings.length);
     } catch (e) {
