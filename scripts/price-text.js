@@ -1,8 +1,9 @@
 (function(root){
  const chicken=typeof module!=='undefined'&&module.exports?require('./chicken-catalog'):root.ChickenCatalog;
+ const regionData=typeof module!=='undefined'&&module.exports?require('./region-data'):root.RegionData;
  const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
  const blank=v=>v==null||v==='';
- function money(v){if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1e10)throw Error('Hay precios inválidos. Revisalos antes de publicar.');return '$'+v.toLocaleString('es-AR',{maximumFractionDigits:2});}
+ const money=regionData.moneyARS;
  function build(data,directory,{region,branch='',search='',type='all',order='asc'}){
   const r=(data.regiones||[]).find(r=>r.region_id===region);
   if(!r||r.activa!=='Sí')throw Error('Seleccioná una región activa.');
@@ -25,9 +26,9 @@
    blocks.push(`${category==='pollos'?'🍗':category==='cerdos'?'🐷':'🥩'} ${item.producto}\n🔸 ${item.presentacion||'Precio'}: ${money(item.precio)}`);
   }
   if(!blocks.length)throw Error('No hay productos con precios cargados para estos filtros.');
-  const links=(data.locales||[]).filter(l=>l.region_id===region&&(!branch||l.local_id===branch));
+  const links=regionData.resolveBranchLinks(data,region,directory,{branchId:branch});
   if(!links.length)throw Error('La sucursal seleccionada no pertenece a esta región o no hay sucursales vinculadas. Revisá Regiones.');
-  const branches=links.map(l=>{const matches=directory.filter(b=>b.id===l.local_id);if(matches.length!==1)throw Error('Revisá el vínculo de '+l.nombre_local+' en Regiones.');return matches[0];}).filter(b=>b.activo!==false).sort((a,b)=>a.ubicacion.localeCompare(b.ubicacion,'es'));
+  const branches=links.map(({link,branch:match,ambiguous})=>{if(ambiguous||!match)throw Error('Revisá el vínculo de '+link.nombre_local+' en Regiones.');return match;}).filter(b=>b.activo!==false).sort((a,b)=>a.ubicacion.localeCompare(b.ubicacion,'es'));
   if(!branches.length)throw Error('No hay sucursales activas para publicar con estos filtros.');
   const incompleteBranches=branches.filter(b=>!b.direccion?.trim()||!b.contacto?.trim()||!b.horario?.trim());
   const details=branches.map(b=>{
