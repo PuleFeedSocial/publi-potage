@@ -9,9 +9,11 @@ async function openPriceArtwork(){
 }
 function compatibleArtworkTemplates(){
  if(!artworkData)return [];
+ const region=artworkData.regiones.find(row=>row.region_id===artworkRegion);
+ if(region?.plantilla_imagen==='No')return [];
  const templates=[];
- try{const first=PriceArtwork.candidates(artworkData,artworkRegion)[0];if(first)PriceArtwork.rows(artworkData,artworkRegion,[first],{allowEmpty:true}),templates.push('costa');}catch{}
- try{ChickenCatalog.publish(artworkData,artworkRegion);templates.push('pollos');}catch{}
+ if(PriceArtwork.candidates(artworkData,artworkRegion).length)templates.push('costa');
+ if(ChickenCatalog.rows(artworkData,artworkRegion).some(row=>!row._missing))templates.push('pollos');
  return templates;
 }
 function syncArtworkTemplates(){
@@ -52,7 +54,7 @@ async function refreshPriceArtwork(){
   artworkBranches=PriceArtwork.branches(body,artworkRegion,artworkDirectory,artworkCompany||undefined);
   ae('artwork-refresh').disabled=false;
   if(!syncArtworkTemplates()){
-   ae('artwork-description').textContent='Esta tabla es personalizada. Podés generar el texto para publicar, pero no una imagen: las plantillas solo admiten huevos estándar o las 7 presentaciones de pollos.';
+   ae('artwork-description').textContent='Esta región está configurada como tabla personalizada. Podés generar el texto para publicar, pero no una imagen. Podés cambiarlo desde Regiones → Modificar.';
    ae('artwork-status').textContent='No hay una plantilla de imagen compatible con los productos de esta región.';
    return;
   }
@@ -68,7 +70,7 @@ function selectArtworkCompany(){
   if(!syncArtworkTemplates()){
    artworkReady=false;artworkPages=[];artworkImage=null;
    ae('artwork-download').disabled=true;ae('artwork-preview').hidden=true;ae('artwork-page-picker').hidden=true;ae('artwork-selections').replaceChildren();
-   ae('artwork-description').textContent='Esta tabla es personalizada. Podés generar el texto para publicar, pero no una imagen: las plantillas solo admiten huevos estándar o las 7 presentaciones de pollos.';
+   ae('artwork-description').textContent='Esta región está configurada como tabla personalizada. Podés generar el texto para publicar, pero no una imagen. Podés cambiarlo desde Regiones → Modificar.';
    ae('artwork-status').textContent='No hay una plantilla de imagen compatible con los productos de esta región.';
    return;
   }

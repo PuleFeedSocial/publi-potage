@@ -93,7 +93,7 @@ function populateRegionBranchFilter(id,values,placeholder){
 function openRegion(region=null){
  if(regionsBusy||!regionsData||!regionCanEdit())return;
  regionEditing=region;re('region-form').reset();re('region-error').textContent='';re('region-fields').disabled=false;
- re('region-form-title').textContent=region?'Modificar región':'Añadir región';re('region-name').value=region?.nombre_region||'';re('region-active').checked=region?region.activa==='Sí':true;re('region-delete').hidden=!region;
+ re('region-form-title').textContent=region?'Modificar región':'Añadir región';re('region-name').value=region?.nombre_region||'';re('region-active').checked=region?region.activa==='Sí':true;re('region-image-template').checked=region?region.plantilla_imagen!=='No':true;re('region-delete').hidden=!region;
  const switches=re('region-switches');switches.replaceChildren();
  for(const [type,label]of Object.entries(regionTypes))switches.append(regionCheckbox('region-type-'+type,label,region?regionEnabled(region.region_id,type):true,true).box);
  const selected=regionsData.locales.filter(r=>r.region_id===region?.region_id),list=re('region-branches');list.replaceChildren();
@@ -121,7 +121,7 @@ async function saveRegionForm(remove=false){
  if(regionsBusy||!regionCanEdit())return;
  if(!remove&&!re('region-form').reportValidity())return;
  if(remove&&(!regionEditing||!confirm('¿Eliminar esta región y desvincular sus sucursales? Las sucursales se conservarán. Si tiene productos, primero deberás retirarlos o desactivar la región.')))return;
- const payload={region_id:regionEditing?.region_id||'REG-'+crypto.randomUUID().slice(0,8).toUpperCase(),_configRevision:regionEditing?._configRevision,nombre_region:re('region-name').value.trim(),activa:re('region-active').checked?'Sí':'No',tipos:Object.fromEntries(Object.keys(regionTypes).map(t=>[t,re('region-type-'+t).checked])),sucursales:Array.from(re('region-branches').querySelectorAll('input:checked')).map(el=>el.dataset.branchId)};
+ const payload={region_id:regionEditing?.region_id||'REG-'+crypto.randomUUID().slice(0,8).toUpperCase(),_configRevision:regionEditing?._configRevision,nombre_region:re('region-name').value.trim(),activa:re('region-active').checked?'Sí':'No',plantilla_imagen:re('region-image-template').checked?'Sí':'No',tipos:Object.fromEntries(Object.keys(regionTypes).map(t=>[t,re('region-type-'+t).checked])),sucursales:Array.from(re('region-branches').querySelectorAll('input:checked')).map(el=>el.dataset.branchId)};
  regionsBusy=true;re('region-fields').disabled=true;re('region-error').textContent='Guardando…';
  try{
   const {status,body}=await apiFetch('/api/productos/region-config',{method:remove?'DELETE':regionEditing?'PUT':'POST',body:JSON.stringify(payload),signal:AbortSignal.timeout(30000)});

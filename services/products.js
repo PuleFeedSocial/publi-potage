@@ -2,10 +2,10 @@ const { google } = require('googleapis');
 const crypto = require('crypto');
 const eggPrices = require('../scripts/egg-prices');
 const sheetLabels = require('../scripts/sheet-labels');
-function validHeaders(kind,header=[]){return schemas[kind].fields.every((field,i)=>header[i]===field||header[i]===sheetLabels[kind][i]||(kind==='huevos'&&field==='precio_pallet'&&header[i]===undefined));}
+function validHeaders(kind,header=[]){return schemas[kind].fields.every((field,i)=>header[i]===field||header[i]===sheetLabels[kind][i]||((kind==='huevos'&&field==='precio_pallet'||kind==='regiones'&&field==='plantilla_imagen')&&header[i]===undefined));}
 const SPREADSHEET_ID = process.env.PRODUCTS_SHEET_ID || '1hFGIgLe4YgF2Iz5V7wJQcE0tS3tXlKvDtEwKduSEUtg';
 const schemas = {
-  regiones: { tab: 'Regiones', fields: ['region_id','nombre_region','activa'], key: ['region_id'] },
+  regiones: { tab: 'Regiones', fields: ['region_id','nombre_region','activa','plantilla_imagen'], key: ['region_id'] },
   locales: { tab: 'Locales', fields: ['local_id','nombre_local','region_id'], key: ['local_id'] },
   huevos: { tab: 'Precios huevos', fields: ['region_id','lista_id','tipo_huevo','categoria','presentacion_maple','unidades_maple','precio_docena','precio_maple','precio_medio_cajon','precio_cajon','cambio_por_docena','precio_pallet'], key: ['region_id','lista_id','tipo_huevo'] },
   carnes: { tab: 'Precios pollos y carnes', fields: ['region_id','producto_id','categoria','producto','presentacion','precio'], key: ['region_id','producto_id'] },
@@ -51,7 +51,7 @@ function parse(kind, values=[]) {
     const key=rowKey(schema,row);
     if(seen.has(key)) throw fail(`Hay registros duplicados en ${schema.tab}. Corregilos en la hoja antes de continuar.`,409);
     seen.add(key);
-    if(kind==='regiones')row.activa=activeValue(row.activa);
+    if(kind==='regiones'){row.activa=activeValue(row.activa);row.plantilla_imagen=activeValue(row.plantilla_imagen);}
     if(kind==='regionProductos')row.activo=activeValue(row.activo);
     // Recognize only the former exact 30-maple conversion, never arbitrary price differences.
     if(kind==='huevos'&&row.lista_id==='GENERAL'&&typeof row.precio_maple==='number'&&row.precio_maple>0&&Math.abs(row.precio_cajon-row.precio_maple*30)<0.011){
@@ -115,6 +115,7 @@ async function saveRegionNow(method,input,client=getClient()){
   const requests=[];
   const cells=values=>({values:values.map(v=>({userEnteredValue:{stringValue:String(v)}}))});
   for(const kind of ['regiones','locales'])if(ids[schemas[kind].tab]===undefined)throw fail('Faltan pestañas del catálogo.',409);
+  if(method!=='DELETE')requests.push({updateCells:{start:{sheetId:ids[schemas.regiones.tab],rowIndex:0,columnIndex:0},rows:[cells(schemas.regiones.fields)],fields:'userEnteredValue'}});
   if(method!=='DELETE'&&ids[schemas.regionProductos.tab]===undefined){
     const sheetId=crypto.randomInt(1,2147483647);ids[schemas.regionProductos.tab]=sheetId;
     requests.push({addSheet:{properties:{sheetId,title:schemas.regionProductos.tab}}});
@@ -165,7 +166,7 @@ function normalizeProductType(value){
 }
 function validate(kind, input, all) {
   const schema=schemas[kind]; const row={};
-  if(kind==='regiones')input={...input,activa:activeValue(input.activa)};
+  if(kind==='regiones')input={...input,activa:activeValue(input.activa),plantilla_imagen:activeValue(input.plantilla_imagen)};
   if(kind==='regionProductos'){input={...input,tipo:normalizeProductType(input.tipo)||String(input.tipo||'').trim().toLowerCase(),activo:activeValue(input.activo)};}
   for(const field of schema.fields) {
     const value=input[field]??'';
@@ -182,7 +183,7 @@ function validate(kind, input, all) {
   for(const key of schema.key) if(!row[key]) throw fail('Completá los campos obligatorios.');
   for(const field of ['region_id','local_id','producto_id']) if(row[field]&&!/^[A-Za-z0-9_-]{1,80}$/.test(row[field])) throw fail('Los códigos admiten letras, números, guiones y guiones bajos.');
   if(kind!=='regiones'&&!all.regiones.some(r=>r.region_id===row.region_id)) throw fail('La región no existe.');
-  if(kind==='regiones'&&(!row.nombre_region||!['Sí','No'].includes(row.activa))) throw fail('Indicá el nombre y estado de la región.');
+  if(kind==='regiones'&&(!row.nombre_region||!['Sí','No'].includes(row.activa)||!['Sí','No'].includes(row.plantilla_imagen))) throw fail('Indicá el nombre, estado y uso de plantilla de la región.');
   if(kind==='locales'&&!row.nombre_local) throw fail('Indicá el nombre de la sucursal.');
   if(kind==='carnes'&&(!row.producto||!row.categoria)) throw fail('Indicá producto y categoría.');
   if(kind==='regionProductos'){if(!PRODUCT_TYPES.includes(row.tipo))throw fail('Tipo de producto inválido.');if(!['Sí','No'].includes(row.activo))throw fail('Indicá si está activo.');}

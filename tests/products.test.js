@@ -6,12 +6,14 @@ test('region editor saves fields and switches atomically and detects concurrent 
  f.client.spreadsheets.get=async()=>({data:{sheets:Object.values(p.schemas).map((s,i)=>({properties:{title:s.tab,sheetId:i}}))}});
  f.client.spreadsheets.batchUpdate=async args=>batches.push(args.requestBody.requests);
  const row=(await p.read(f.client)).regiones[0];
- const payload={...row,nombre_region:'Costa',tipos:{huevos:true,pollos:false,cerdos:false,carnes:true},sucursales:[]};
+ const payload={...row,nombre_region:'Costa',plantilla_imagen:'No',tipos:{huevos:true,pollos:false,cerdos:false,carnes:true},sucursales:[]};
  await p.saveRegion('PUT',payload,f.client);
  assert.equal(batches.length,1);
  const writes=batches[0].filter(r=>r.appendCells).map(r=>r.appendCells.rows[0].values.map(c=>c.userEnteredValue.stringValue));
  assert.deepEqual(writes,[['REG-01','huevos','Sí'],['REG-01','pollos','No'],['REG-01','cerdos','No'],['REG-01','carnes','Sí']]);
- assert.equal(batches[0].find(r=>r.updateCells?.start.sheetId===0).updateCells.rows[0].values[1].userEnteredValue.stringValue,'Costa');
+ const regionWrite=batches[0].find(r=>r.updateCells?.start.sheetId===0&&r.updateCells.start.rowIndex===1);
+ assert.equal(regionWrite.updateCells.rows[0].values[1].userEnteredValue.stringValue,'Costa');
+ assert.equal(regionWrite.updateCells.rows[0].values[3].userEnteredValue.stringValue,'No');
  f.rows.regionProductos.push(['REG-01','pollos','No']);
  await assert.rejects(p.saveRegion('PUT',payload,f.client),{status:409});assert.equal(batches.length,1);
 });
@@ -29,11 +31,11 @@ test('new region validates branch ownership and creates optional config in the s
  const f=fixture(),batches=[];t.mock.method(require('../services/product-branches'),'read',async()=>[{id:'SUC-1',ubicacion:'Centro'}]);
  f.client.spreadsheets.get=async()=>({data:{sheets:Object.values(p.schemas).slice(0,4).map((s,i)=>({properties:{title:s.tab,sheetId:i}}))}});
  f.client.spreadsheets.batchUpdate=async args=>batches.push(args.requestBody.requests);
- const payload={region_id:'REG-NEW',nombre_region:'Nueva',activa:'Sí',tipos:{huevos:false,pollos:true,cerdos:false,carnes:false},sucursales:['SUC-1']};
+ const payload={region_id:'REG-NEW',nombre_region:'Nueva',activa:'Sí',plantilla_imagen:'No',tipos:{huevos:false,pollos:true,cerdos:false,carnes:false},sucursales:['SUC-1']};
  f.rows.locales.push(['SUC-1','Centro','REG-01']);
  await assert.rejects(p.saveRegion('POST',payload,f.client),{status:409});assert.equal(batches.length,0);
  f.rows.locales.length=1;await p.saveRegion('POST',payload,f.client);
- assert.equal(batches.length,1);assert.equal(batches[0][0].addSheet.properties.title,'Productos por región');
+ assert.equal(batches.length,1);assert.equal(batches[0].find(r=>r.addSheet).addSheet.properties.title,'Productos por región');
  assert.equal(batches[0].filter(r=>r.appendCells).length,6);
 });
 test('missing region configuration tab is created with headers on first valid save',async()=>{
@@ -71,6 +73,12 @@ test('region flags accept spreadsheet booleans and blank defaults without reacti
  for(const value of ['',true,'SI','sí',' Activa ',1])assert.equal(p.activeValue(value),'Sí');
  for(const value of [false,'No','FALSE',0,'inactiva'])assert.equal(p.activeValue(value),'No');
  assert.equal(p.activeValue('tal vez'),'Revisar');
+});
+test('legacy region sheets default image templates to enabled and preserve an explicit setting',()=>{
+ const legacy=[['region_id','nombre_region','activa'],['REG-01','AMBA 1','Sí']];
+ assert.equal(p.parse('regiones',legacy)[0].plantilla_imagen,'Sí');
+ const configured=[['region_id','nombre_region','activa','plantilla_imagen'],['REG-01','AMBA 1','Sí','No']];
+ assert.equal(p.parse('regiones',configured)[0].plantilla_imagen,'No');
 });
 test('legacy 30-maple crates display 12 and save using the original revision',async()=>{
  for(const category of ['Estándar','Especial']){
