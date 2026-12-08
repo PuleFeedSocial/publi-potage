@@ -4,7 +4,7 @@ const productFields = {
 };
 const productKeys = { huevos: ['region_id', 'lista_id', 'tipo_huevo'], carnes: ['region_id', 'producto_id'] };
 let productsData = null, productsBusy = false, productEdit = null;
-let productBranches = [], branchCatalogError = '', requestedBranch = new URLSearchParams(location.search).get('sucursal');
+let requestedBranch = new URLSearchParams(location.search).get('sucursal');
 let activeProductTypeFilter = 'all';
 const PRODUCT_TYPE_LABELS = { huevos: 'Huevos', pollos: 'Pollos', cerdos: 'Cerdos', carnes: 'Carnes' };
 const PRODUCT_TYPE_ORDER = ['huevos', 'pollos', 'cerdos', 'carnes'];
@@ -64,18 +64,6 @@ async function loadProducts() {
   } catch (e) { productsData = null; pe('product-tables').replaceChildren(); pe('product-locals').replaceChildren(); pe('product-controls').hidden = true; pe('product-new').disabled = true; productStatus(e.name === 'TimeoutError' ? 'La hoja tardó en responder. Volvé a intentar.' : e.message, true); }
   finally { productsBusy = false; pe('products-refresh').disabled = false; }
 }
-async function loadProductBranches() {
-  try {
-    const { status, body } = await apiFetch('/api/productos/sucursales', { signal: AbortSignal.timeout(15000) });
-    if (status !== 200) throw Error();
-    productBranches = body.data || []; branchCatalogError = '';
-    // La información de sucursales mejora las etiquetas y los generadores, pero
-    // no debe retrasar ni impedir que se vean los precios por región.
-    if (productsData) { rebuildProductLocals(); renderProductRegion(); }
-  } catch {
-    branchCatalogError = 'No pudimos cargar Sucursales. Actualizá la página para reintentar. Los precios siguen disponibles.';
-  }
-}
 function renderProducts() {
   const select = pe('product-region'), previous = select.value || new URLSearchParams(location.search).get('region');
   const regions = (productsData.regiones || []).filter(r => canEditProducts() || r.activa === 'Sí');
@@ -97,7 +85,7 @@ function rebuildProductLocals() {
   const select = pe('product-local'), previous = select.value;
   select.replaceChildren(new Option('Todas las sucursales', ''));
   const locals = (productsData.locales || []).filter(r => r.region_id === pe('product-region').value).sort((a, b) => a.nombre_local.localeCompare(b.nombre_local, 'es'));
-  for (const local of locals) { const branch = productBranches.find(b => b.id === local.local_id); select.append(new Option(branch ? `${branch.ubicacion} · ${branch.empresa} · ${branch.direccion}` : local.nombre_local + ' (sin vincular)', local.local_id)); }
+  for (const local of locals) select.append(new Option(local.nombre_local, local.local_id));
   if (locals.some(r => r.local_id === previous)) select.value = previous;
   select.disabled = !locals.length;
 }
@@ -108,8 +96,7 @@ function renderProductRegion() {
   const localsEl = pe('product-locals'); localsEl.replaceChildren();
   const regionLocals = (productsData.locales || []).filter(r => r.region_id === id);
   const selectedLocal = regionLocals.find(r => r.local_id === pe('product-local').value);
-  const branch = productBranches.find(b => b.id === selectedLocal?.local_id);
-  localsEl.textContent = selectedLocal ? `${branch ? [branch.ubicacion, branch.empresa, branch.direccion, branch.contacto].filter(Boolean).join(' · ') : selectedLocal.nombre_local} · Precios de la región ${region?.nombre_region || ''}` : regionLocals.length ? `Sucursales incluidas: ${regionLocals.map(r => r.nombre_local).join(', ')}` : 'No hay sucursales incluidas todavía.';
+  localsEl.textContent = selectedLocal ? `${selectedLocal.nombre_local} · Precios de la región ${region?.nombre_region || ''}` : regionLocals.length ? `Sucursales incluidas: ${regionLocals.map(r => r.nombre_local).join(', ')}` : 'No hay sucursales incluidas todavía.';
   const root = pe('product-tables'); root.replaceChildren(); if (!region) return;
   if (requestedBranch && !regionLocals.some(r => r.local_id === requestedBranch)) {
     pe('region-title').textContent = 'Sucursal sin región de precios disponible'; localsEl.textContent = 'Vinculá esta sucursal a una región activa desde Gestionar, o elegí una región para consultar su catálogo.'; pe('product-results').textContent = ''; root.append(productNode('p', 'No se muestran precios de otra sucursal.', 'product-empty')); return;
@@ -283,8 +270,6 @@ async function initProductosPage() {
   if (pe('product-delete')) pe('product-delete').onclick = () => saveProduct(true);
   await loadMyPermissions();
   if (pe('product-new')) pe('product-new').hidden = !canEditProducts();
-  // No bloqueamos los precios por una consulta secundaria al directorio.
-  void loadProductBranches();
   await loadProducts();
 }
 document.addEventListener('DOMContentLoaded', () => {
