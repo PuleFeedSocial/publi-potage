@@ -55,12 +55,12 @@ function filterProductRows(rows, region, search, order) {
   return rows.filter(r => r.region_id === region && productText(r.tipo_huevo || r.producto).includes(query))
     .sort((a,b) => (order === 'desc' ? -1 : 1) * String(a.tipo_huevo || a.producto).localeCompare(String(b.tipo_huevo || b.producto), 'es', {numeric:true,sensitivity:'base'}));
 }
-async function loadProducts() {
-  if (productsBusy) return; productsBusy = true; pe('products-refresh').disabled = true; productStatus('Cargando productos…');
+async function loadProducts(force = false) {
+  if (productsBusy) return; productsBusy = true; pe('products-refresh').disabled = true; productStatus(force ? 'Actualizando productos…' : 'Cargando productos…');
   try {
-    const { status, body } = await apiFetch('/api/productos', { signal: AbortSignal.timeout(20000) });
+    const { status, body } = await apiFetch('/api/productos' + (force ? '?refresh=true' : ''), { signal: AbortSignal.timeout(20000) });
     if (status !== 200) throw new Error(body.error || 'No pudimos cargar los productos.');
-    productsData = body; renderProducts(); productStatus('Datos actualizados desde Google Sheets.');
+    productsData = body; renderProducts(); productStatus(force ? 'Datos actualizados desde Google Sheets.' : 'Precios cargados.');
   } catch (e) { productsData = null; pe('product-tables').replaceChildren(); pe('product-locals').replaceChildren(); pe('product-controls').hidden = true; pe('product-new').disabled = true; productStatus(e.name === 'TimeoutError' ? 'La hoja tardó en responder. Volvé a intentar.' : e.message, true); }
   finally { productsBusy = false; pe('products-refresh').disabled = false; }
 }
@@ -253,7 +253,7 @@ async function initProductosPage() {
   for (const id of ['display-avatar', 'nav-avatar']) pe(id).textContent = (user.name || '?').slice(0, 2).toUpperCase();
   pe('display-user-role').textContent = user.role;
   for (const id of ['gestion-label', 'gestion-items']) pe(id).hidden = sessionRole() !== 'admin';
-  pe('products-refresh').onclick = () => (typeof PageLoader !== 'undefined' ? PageLoader.track(loadProducts, 'Actualizando productos…') : loadProducts());
+  pe('products-refresh').onclick = () => (typeof PageLoader !== 'undefined' ? PageLoader.track(() => loadProducts(true), 'Actualizando productos…') : loadProducts(true));
   pe('product-region').onchange = () => { requestedBranch = null; rebuildProductLocals(); activeProductTypeFilter = 'all'; renderProductTypeFilters(pe('product-region').value); renderProductRegion(); };
   pe('product-local').onchange = () => { requestedBranch = null; renderProductRegion(); };
   pe('product-order').onchange = renderProductRegion;
@@ -268,9 +268,11 @@ async function initProductosPage() {
   if (pe('product-dialog')) pe('product-dialog').addEventListener('cancel', e => { if (productsBusy) e.preventDefault(); });
   if (pe('product-form')) pe('product-form').onsubmit = e => { e.preventDefault(); saveProduct(); };
   if (pe('product-delete')) pe('product-delete').onclick = () => saveProduct(true);
-  await loadMyPermissions();
+  const permsPromise = loadMyPermissions().catch(() => null);
+  const productsPromise = loadProducts();
+  await permsPromise;
   if (pe('product-new')) pe('product-new').hidden = !canEditProducts();
-  await loadProducts();
+  await productsPromise;
 }
 document.addEventListener('DOMContentLoaded', () => {
   const task = () => initProductosPage();

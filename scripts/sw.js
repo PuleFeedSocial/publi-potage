@@ -1,4 +1,4 @@
-const CACHE = 'potage-v110';
+const CACHE = 'potage-v111';
 const STATIC = [
   "/styles/404.css",
   "/pages/404.html",

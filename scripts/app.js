@@ -379,10 +379,6 @@ function guardPage(perm) {
 
 document.addEventListener('DOMContentLoaded', () => {
   if (getCurrentSession()) {
-    ensureFreshToken().then(ok => {
-      if (ok) loadMyPermissions();
-      else if (ok === false) onSessionExpired();
-    });
     scheduleTokenRefresh();
   }
 });
@@ -906,17 +902,23 @@ function initNotificationCenter() {
     if (e.key === 'Escape' && notifPanelOpen) setNotifPanel(false);
   });
 
-  loadNotifications();
-  updatePushUI();
-  refreshPushState();
-  if (!window._notifPollTimer) {
-    window._notifPollTimer = setInterval(() => {
+  const startNotifWork = () => {
+    if (window._notifStarted) return;
+    window._notifStarted = true;
+    loadNotifications();
+    updatePushUI();
+    refreshPushState();
+    if (!window._notifPollTimer) {
+      window._notifPollTimer = setInterval(() => {
+        if (!document.hidden) loadNotifications();
+      }, 60000);
+    }
+    document.addEventListener('visibilitychange', () => {
       if (!document.hidden) loadNotifications();
-    }, 60000);
-  }
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) loadNotifications();
-  });
+    });
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(startNotifWork, { timeout: 1500 });
+  else setTimeout(startNotifWork, 600);
 }
 
 document.addEventListener('DOMContentLoaded', initNotificationCenter);

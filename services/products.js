@@ -26,6 +26,11 @@ function getClient() {
   client=google.sheets({version:'v4',auth:new google.auth.GoogleAuth({credentials:c,scopes:['https://www.googleapis.com/auth/spreadsheets']}),timeout:15000,retry:false});
   return client;
 }
+let readCache = null;
+let readCacheTime = 0;
+let readCachePromise = null;
+const READ_CACHE_TTL = 60000;
+function invalidateReadCache() { readCache = null; readCacheTime = 0; readCachePromise = null; }
 function revision(cells) { return crypto.createHash('sha256').update(JSON.stringify(cells)).digest('hex'); }
 function rowKey(schema, row) { return JSON.stringify(schema.key.map(k=>String(row[k]||'').trim().toLowerCase())); }
 function activeValue(value){
@@ -61,7 +66,7 @@ function parse(kind, values=[]) {
     return [{...row,_row:index+2,_revision:hash}];
   });
 }
-async function read(client=getClient()) {
+async function readNow(client=getClient()) {
   const ranges=Object.values(schemas).map(s=>`'${s.tab}'!A1:${String.fromCharCode(64+s.fields.length)}10000`);
   let result;
   try {
@@ -81,6 +86,22 @@ async function read(client=getClient()) {
   if(!data.regionProductos)data.regionProductos=[];
   for(const region of data.regiones)region._configRevision=regionRevision(data,region.region_id);
   return data;
+}
+async function read(client, options={}) {
+  const c = client || getClient();
+  const useCache = !client;
+  const force = !!options.refresh;
+  if (useCache && !force && readCache && Date.now() - readCacheTime < READ_CACHE_TTL) return readCache;
+  if (useCache && !force && readCachePromise) return readCachePromise;
+  const task = readNow(c).then(data => {
+    if (useCache) { readCache = data; readCacheTime = Date.now(); readCachePromise = null; }
+    return data;
+  }).catch(err => {
+    if (useCache) readCachePromise = null;
+    throw err;
+  });
+  if (useCache && !force) readCachePromise = task;
+  return task;
 }
 function regionRevision(all,id){
   return revision(['regiones','regionProductos','locales'].map(kind=>all[kind].filter(r=>r.region_id===id).map(r=>[r._row,r._revision])));
@@ -137,6 +158,7 @@ async function saveRegionNow(method,input,client=getClient()){
     for(const row of links)if(!selected.some(r=>r.local_id===row.local_id))clear('locales',row);
   }
   await client.spreadsheets.batchUpdate({spreadsheetId:SPREADSHEET_ID,requestBody:{requests}});
+  invalidateReadCache();
 }
 async function ensureRegionProductsSheet(client){
   const schema=schemas.regionProductos;
@@ -241,7 +263,7 @@ async function writeNow(kind,method,input,client=getClient()) {
     if(sheetId===undefined)throw fail('No se encontró la hoja de precios de huevos.',409);
     const cells=schema.fields.map(field=>field==='precio_pallet'?row.categoria==='Especial'?{}:{userEnteredValue:{formulaValue:'=IF(ISNUMBER(INDEX(J:J,ROW())),ROUND(INDEX(J:J,ROW())*25,2),"")'.replaceAll(',',separator)}}:row[field]===''?{}:{userEnteredValue:typeof row[field]==='number'?{numberValue:row[field]}:{stringValue:row[field]}});
     const request=current?{updateCells:{start:{sheetId,rowIndex:current._row-1,columnIndex:0},rows:[{values:cells}],fields:'userEnteredValue'}}:{appendCells:{sheetId,rows:[{values:cells}],fields:'userEnteredValue'}};
-    await client.spreadsheets.batchUpdate({spreadsheetId:SPREADSHEET_ID,requestBody:{requests:[request]}});return;
+    await client.spreadsheets.batchUpdate({spreadsheetId:SPREADSHEET_ID,requestBody:{requests:[request]}}); invalidateReadCache(); return;
   }
   const values=[schema.fields.map(f=>row[f])];
   if(kind==='regionProductos')await ensureRegionProductsSheet(client);
@@ -250,5 +272,6 @@ async function writeNow(kind,method,input,client=getClient()) {
     // Append below existing content, including any template instructions. Never overwrite it.
     await client.spreadsheets.values.append({spreadsheetId:SPREADSHEET_ID,range:`'${schema.tab}'!A:${String.fromCharCode(64+schema.fields.length)}`,valueInputOption:'RAW',insertDataOption:'INSERT_ROWS',requestBody:{values}});
   }
+  invalidateReadCache();
 }
 module.exports={read,write,saveRegion,connection,schemas,parse,validate,activeValue};

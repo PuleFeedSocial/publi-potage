@@ -105,6 +105,11 @@ async function renderPriceArtwork(){
  await renderSocialArtwork('huevos',()=>PriceArtwork.rows(artworkData,artworkRegion,keys,{allowEmpty:true}));
 }
 const artworkAssetCache=new Map();
+function artworkEngine(){
+ const api = typeof SocialArtwork !== 'undefined' ? SocialArtwork : (typeof globalThis !== 'undefined' ? globalThis.SocialArtwork : null);
+ if (!api || typeof api.render !== 'function') throw Error('No se pudo cargar el generador de imágenes. Recargá la página (Ctrl+F5) e intentá de nuevo.');
+ return api;
+}
 function artworkAsset(path){if(!artworkAssetCache.has(path)){const promise=(async()=>{const img=new Image();img.src=path;await img.decode();return img;})();artworkAssetCache.set(path,promise);promise.catch(()=>artworkAssetCache.delete(path));}return artworkAssetCache.get(path);}
 async function artworkOptionalAsset(paths){
  for(const path of paths||[]){
@@ -115,6 +120,7 @@ async function artworkOptionalAsset(paths){
 async function renderSocialArtwork(kind,getRows){
  const version=++artworkVersion;artworkReady=false;artworkPages=[];artworkImage=null;ae('artwork-download').disabled=true;ae('artwork-preview').hidden=true;ae('artwork-page-picker').hidden=true;
  try{
+  const api=artworkEngine();
   const rows=getRows();ae('artwork-status').textContent='Preparando imagen de alta resolución…';
   if(!artworkBranches.length)throw Error('No hay sucursales activas para esta empresa y región.');
   const company=currentArtworkCompany();
@@ -122,11 +128,11 @@ async function renderSocialArtwork(kind,getRows){
    artworkOptionalAsset(company.assets.logo),
    artworkOptionalAsset(kind==='pollos'?company.assets.chicken:company.assets.eggs),
    artworkOptionalAsset(company.assets.background),
-   document.fonts.ready
+   document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()
   ]);
   if(version!==artworkVersion)return;
   if(!sourceAsset)throw Error('No se encontró la imagen de '+(kind==='pollos'?'pollos':'huevos')+' de la plantilla.');
-  artworkPages=SocialArtwork.render({
+  artworkPages=api.render({
    canvasFactory:()=>document.createElement('canvas'),kind,branches:artworkBranches,rows,
    assets:{logo:logoAsset&&logoAsset.image,source:sourceAsset.image,sourceCustom:/^img\/plantillas\//.test(sourceAsset.path),background:backgroundAsset&&backgroundAsset.image},
    template:company
@@ -134,8 +140,8 @@ async function renderSocialArtwork(kind,getRows){
   const select=ae('artwork-page');select.replaceChildren();artworkPages.forEach((_,i)=>select.add(new Option('Imagen '+(i+1)+' de '+artworkPages.length,String(i))));
   ae('artwork-page-picker').hidden=artworkPages.length<=1;artworkReady=true;showArtworkPage();
   const mode=(backgroundAsset?'Plantilla de ':'Diseño estándar · ')+company.name;
-  ae('artwork-status').textContent=mode+' · PNG · '+SocialArtwork.FORMAT_LABEL+' · '+(artworkBranches.length>3?'Sedes y teléfonos.':'Sedes, direcciones y teléfonos.')+(artworkPages.length>1?' '+artworkPages.length+' imágenes: descargá cada una desde el selector.':'')+' Precios consultados a las '+artworkLoadedAt+'.';
- }catch(error){if(version===artworkVersion)ae('artwork-status').textContent=error.message||'No se pudo generar la imagen. Volvé a intentar.';}
+  ae('artwork-status').textContent=mode+' · PNG · '+api.FORMAT_LABEL+' · '+(artworkBranches.length>3?'Sedes y teléfonos.':'Sedes, direcciones y teléfonos.')+(artworkPages.length>1?' '+artworkPages.length+' imágenes: descargá cada una desde el selector.':'')+' Precios consultados a las '+artworkLoadedAt+'.';
+ }catch(error){if(version===artworkVersion)ae('artwork-status').textContent=error && error.message ? error.message : 'No se pudo generar la imagen. Volvé a intentar.';}
 }
 function showArtworkPage(){
  const page=artworkPages[Number(ae('artwork-page').value)||0];if(!artworkReady||!page)return;
@@ -152,14 +158,15 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(!region)return;
   const company=currentArtworkCompany(),kind=ae('artwork-template').value==='pollos'?'pollos':'huevos';
   const base='precios-'+company.slug+'-'+kind+'-'+String(region.nombre_region).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]/g,'-')+'-'+new Date().toISOString().slice(0,10)+(artworkPages.length>1?'-'+(Number(ae('artwork-page').value)+1):'');
-  if(artworkImage.width!==SocialArtwork.WIDTH||artworkImage.height!==SocialArtwork.HEIGHT){
+  const api=artworkEngine();
+  if(artworkImage.width!==api.WIDTH||artworkImage.height!==api.HEIGHT){
    ae('artwork-status').textContent='La imagen no tiene el tamaño de exportación esperado. Pulsá Actualizar precios para regenerarla.';
    return;
   }
   ae('artwork-download').disabled=true;
   try{
    const blob=await new Promise((resolve,reject)=>artworkImage.toBlob(value=>value?resolve(value):reject(Error('No se pudo generar el PNG.')),'image/png'));
-   const size=await SocialArtwork.verifyPngBlob(blob);
+   const size=await (SocialArtwork && SocialArtwork.verifyPngBlob ? SocialArtwork.verifyPngBlob(blob) : api.verifyPngBlob(blob));
    const url=URL.createObjectURL(blob),link=document.createElement('a');
    link.href=url;link.download=base+'-'+size.width+'x'+size.height+'.png';link.click();
    setTimeout(()=>URL.revokeObjectURL(url),30000);
