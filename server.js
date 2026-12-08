@@ -45,6 +45,9 @@ const PUBLIC_FILES = new Set([
   'pages/grupos.html', 'pages/informes.html', 'pages/sucursales.html', 'pages/calendario.html', 'pages/logs.html',
   'pages/ayuda.html', 'pages/account-settings.html', 'pages/productos.html', 'pages/regiones.html',
   'pages/generador-imagenes.html',
+  'pages/plantillas.html',
+  'scripts/template-editor-logic.js', 'scripts/plantillas-editor.js', 'styles/plantillas.css',
+  'scripts/plantillas-admin.js',
   'scripts/app.js', 'scripts/marketing-analysis.js', 'scripts/account.js', 'scripts/theme.js', 'scripts/sw.js',
   'scripts/productos.js', 'scripts/regiones.js', 'scripts/egg-prices.js', 'scripts/region-data.js', 'scripts/price-artwork.js',
   'scripts/price-artwork-ui.js', 'scripts/social-artwork.js', 'scripts/company-templates.js', 'scripts/price-text.js',
@@ -86,6 +89,7 @@ app.use('/api/historial', historialRoutes);
 app.use('/api/informes', informesRoutes);
 app.use('/api/zonas', zonasRoutes);
 app.use('/api/productos', require('./routes/productos'));
+app.use('/api/plantillas', require('./routes/plantillas'));
 app.use('/api/sucursales', sucursalesRoutes);
 app.use('/api/calendario', calendarioRoutes);
 app.use('/api/notificaciones', notificacionesRoutes);
