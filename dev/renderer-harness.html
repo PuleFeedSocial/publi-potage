@@ -88,7 +88,14 @@
       const colorados = [ { tipo: 'C1', maple: 4800, cajon: 57600 }, { tipo: 'C2', maple: 4500, cajon: 54000 }, { tipo: 'C3', maple: 3900, cajon: 46800 } ];
       const branches = [ { ubicacion: 'Mar del Plata', direccion: 'Av Presidente Alfonsin 1216', contacto: '11 0000-0000' } ];
 
-      await TemplateRenderer.loadFonts(tpl, document);
+      let fontWarning = [];
+      try {
+        await TemplateRenderer.loadFonts(tpl, document);
+      } catch (e) {
+        // Harness dev-only: el renderer falla con error claro; aqui mostramos aviso y seguimos con fallback visual del canvas.
+        fontWarning = [e.message + ' (Aviso solo del harness dev: se usara Arial como fallback visual.)'];
+        console.warn(e);
+      }
 
       // Render pass 1: fondo + tabla blancos + sucursales
       const r = await TemplateRenderer.render({

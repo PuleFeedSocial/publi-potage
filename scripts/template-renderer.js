@@ -264,11 +264,10 @@
         const anyOk = results.some(function (r) { return r.status === 'fulfilled' && r.value && r.value.length > 0; });
         const hasInter = documentRef.fonts.check ? (documentRef.fonts.check('16px "Inter"') || documentRef.fonts.check('700 16px "Inter"')) : anyOk;
         if (!anyOk && !hasInter) {
-          // Inter no está cargada (ej. local sin Google Fonts). No bloqueamos: el canvas usará fallback Arial.
-          return { ok: false, warning: 'No se pudo confirmar la fuente "Inter". Se usará Arial como fallback (en local puede verse distinto).' };
+          throw new Error('No se pudo cargar la fuente "Inter". Verificá la conexión o la carga de fuentes de la página.');
         }
       }
-      return { ok: true };
+      return;
     }
     if (typeof FontFace === 'undefined' || !documentRef || !documentRef.fonts) {
       throw new Error('No se pueden cargar fuentes personalizadas en este entorno.');
@@ -284,7 +283,6 @@
         throw new Error('No se pudo cargar la fuente "' + f.family + '".');
       }
     }
-    return { ok: true };
   }
 
   async function render(input) {
