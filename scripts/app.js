@@ -222,7 +222,7 @@ function refreshSession() {
       body: JSON.stringify({ refreshToken: rt || '', token: at || '' }),
       signal: ctrl ? ctrl.signal : undefined
     })
-      .then(r => r.json().then(b => ({ status: r.status, body: b })))
+      .then(r => r.json().then(b => ({ status: r.status, body: b })).catch(() => ({ status: r.status, body: {} })))
       .then(({ status, body }) => {
         if (status === 200 && body && body.token) {
           setSession(body.token, body.user, body.refreshToken);
@@ -263,13 +263,14 @@ function onSessionExpired() {
 }
 
 async function authFetch(url, options = {}) {
-  await ensureFreshToken();
+  const tokenState = await ensureFreshToken();
   const opts = { ...options };
   const headers = { ...(opts.headers || {}) };
   if (typeof opts.body === 'string' && !Object.keys(headers).some(k => k.toLowerCase() === 'content-type')) {
     headers['Content-Type'] = 'application/json';
   }
-  headers['Authorization'] = 'Bearer ' + getToken();
+  const token = getToken();
+  if (token) headers['Authorization'] = 'Bearer ' + token;
   opts.headers = headers;
   let res = await fetch(url, opts);
   if (res.status === 401 && getToken()) {
@@ -281,6 +282,7 @@ async function authFetch(url, options = {}) {
       onSessionExpired();
     }
   }
+  if (tokenState === false && !getToken()) onSessionExpired();
   return res;
 }
 
