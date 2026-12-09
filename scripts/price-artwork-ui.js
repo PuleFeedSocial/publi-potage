@@ -3,6 +3,9 @@ const ae=id=>document.getElementById(id);
 function currentArtworkCompany(){return CompanyTemplates.forCompany(artworkCompany||'Potage SRL');}
 async function openPriceArtwork(){
  if(productsBusy)return;
+ if(window.PLANTILLAS_NUEVAS===true && window.TemplateArtworkUI && typeof window.TemplateArtworkUI.open==='function'){
+  return window.TemplateArtworkUI.open({ regionId: pe('product-region').value, statusEl: 'product-status', productType: activeProductTypeFilter });
+ }
  artworkRegion=pe('product-region').value;
  if(!artworkRegion){productStatus('Seleccioná una región para generar su imagen.',true);return;}
  ae('artwork-dialog').showModal();await refreshPriceArtwork();
