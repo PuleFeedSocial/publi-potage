@@ -1,5 +1,7 @@
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
+const zlib = require('zlib');
 const getDb = require('./database');
 const bcrypt = require('bcryptjs');
 
@@ -54,11 +56,24 @@ const PUBLIC_FILES = new Set([
   'output/pdf/politicas-privacidad-atlas.pdf', 'output/pdf/terminos-condiciones-atlas.pdf'
 ]);
 const PUBLIC_IMAGE = /^\/img\/(?:[a-zA-Z0-9_-]+\.(?:png|jpg|jpeg|webp|svg|ico)|plantillas\/[a-z0-9-]+\/[a-z0-9_-]+\.(?:png|jpg|jpeg|webp))$/i;
+const MIME_BY_EXT = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.pdf': 'application/pdf'
+};
 const servePublic = express.static(__dirname, {
   index: false, dotfiles: 'deny', redirect: false,
   setHeaders(res, filePath) {
     if (filePath.endsWith('.pdf')) {
-      res.setHeader('Content-Disposition', 'attachment; filename="' + require('path').basename(filePath) + '"');
+      res.setHeader('Content-Disposition', 'attachment; filename="' + path.basename(filePath) + '"');
     }
     if (filePath.endsWith('scripts' + path.sep + 'sw.js')) {
       res.setHeader('Cache-Control', 'no-store');
@@ -73,10 +88,46 @@ const servePublic = express.static(__dirname, {
 app.use((req, res, next) => {
   let pathname;
   try { pathname = decodeURIComponent(req.path); } catch { return res.sendStatus(400); }
-  if (PUBLIC_FILES.has(pathname.slice(1)) || PUBLIC_IMAGE.test(pathname)) {
+  const local = pathname.slice(1);
+  const isPublicFile = PUBLIC_FILES.has(local);
+  const isPublicImage = PUBLIC_IMAGE.test(pathname);
+  if (!isPublicFile && !isPublicImage) return next();
+  if (req.method !== 'GET' && req.method !== 'HEAD') return res.sendStatus(405);
+
+  const ext = path.extname(local).toLowerCase();
+  const type = MIME_BY_EXT[ext] || 'application/octet-stream';
+  const filePath = path.join(__dirname, local);
+
+  // Im?genes/PDF: delegar a express.static (cache headers + streaming).
+  if (isPublicImage || /\.(?:png|jpg|jpeg|webp|svg|ico|pdf)$/i.test(ext)) {
     return servePublic(req, res, next);
   }
-  next();
+
+  // HTML/CSS/JS/JSON: servir con compresi?n (reduce mucho la carga inicial).
+  fs.readFile(filePath, (err, buf) => {
+    if (err) return next();
+    if (local === 'scripts/sw.js') {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Service-Worker-Allowed', '/');
+    } else {
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    }
+    res.setHeader('Content-Type', type);
+    res.setHeader('Vary', 'Accept-Encoding');
+    const accept = String(req.headers['accept-encoding'] || '');
+    const enc = accept.includes('br') ? 'br' : accept.includes('gzip') ? 'gzip' : null;
+    if (enc && buf.length >= 1024) {
+      try {
+        const out = enc === 'br' ? zlib.brotliCompressSync(buf) : zlib.gzipSync(buf);
+        if (out && out.length < buf.length) {
+          res.setHeader('Content-Encoding', enc);
+          buf = out;
+        }
+      } catch { /* sirve sin comprimir */ }
+    }
+    if (req.method === 'HEAD') return res.status(200).end();
+    return res.status(200).end(buf);
+  });
 });
 
 app.get('/', (req, res) => res.redirect('/pages/index.html'));

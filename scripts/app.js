@@ -214,10 +214,13 @@ function refreshSession() {
   const at = getToken();
   if (!rt && !at) return Promise.resolve(false);
   if (!_refreshPromise) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = typeof setTimeout === 'function' ? setTimeout(() => { try { ctrl && ctrl.abort(); } catch {} }, 8000) : null;
     _refreshPromise = fetch(API_BASE + '/api/auth/refresh', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: rt || '', token: at || '' })
+      body: JSON.stringify({ refreshToken: rt || '', token: at || '' }),
+      signal: ctrl ? ctrl.signal : undefined
     })
       .then(r => r.json().then(b => ({ status: r.status, body: b })))
       .then(({ status, body }) => {
@@ -228,7 +231,7 @@ function refreshSession() {
         return status === 401 || status === 403 ? false : null;
       })
       .catch(() => null)
-      .finally(() => { _refreshPromise = null; });
+      .finally(() => { if (timer && typeof clearTimeout === 'function') clearTimeout(timer); _refreshPromise = null; });
   }
   return _refreshPromise;
 }
@@ -236,7 +239,14 @@ function refreshSession() {
 function ensureFreshToken() {
   const t = getToken();
   if (!t) return Promise.resolve(false);
-  if (!isTokenExpiringSoon(t)) return Promise.resolve(true);
+  const exp = tokenExpMs(t);
+  if (exp && (exp - Date.now()) >= (10 * 60 * 1000)) return Promise.resolve(true);
+  // Expirando pronto pero todav?a v?lido: refrescar en segundo plano para no trabar la carga.
+  if (exp && exp > Date.now()) {
+    refreshSession().catch(() => {});
+    return Promise.resolve(true);
+  }
+  // Expirado o sin exp: intentar refrescar (con timeout) antes de continuar.
   return refreshSession();
 }
 
@@ -639,9 +649,11 @@ function sameApplicationServerKey(current, publicKey) {
 }
 
 function swReady(timeoutMs) {
+  // No esperar "ready" infinito si el SW falla al instalar (evita quedar colgado).
+  const timeout = timeoutMs || 4000;
   return Promise.race([
     navigator.serviceWorker.ready,
-    new Promise((_, reject) => setTimeout(() => reject(new Error('service worker timeout')), timeoutMs || 6000))
+    new Promise((_, reject) => setTimeout(() => reject(new Error('service worker timeout')), timeout))
   ]);
 }
 
@@ -906,16 +918,21 @@ function initNotificationCenter() {
     if (e.key === 'Escape' && notifPanelOpen) setNotifPanel(false);
   });
 
-  loadNotifications();
-  updatePushUI();
-  refreshPushState();
+  // No bloquear la carga inicial: notificaciones/push corren cuando el navegador est? libre.
+  const _idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
+  _idle(() => {
+    if (getCurrentSession()) loadNotifications();
+  });
+  setTimeout(() => {
+    if (getCurrentSession()) { updatePushUI(); refreshPushState(); }
+  }, 2500);
   if (!window._notifPollTimer) {
     window._notifPollTimer = setInterval(() => {
-      if (!document.hidden) loadNotifications();
+      if (!document.hidden && getCurrentSession()) loadNotifications();
     }, 60000);
   }
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) loadNotifications();
+    if (!document.hidden && getCurrentSession()) loadNotifications();
   });
 }
 
