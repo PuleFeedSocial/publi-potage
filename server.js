@@ -46,12 +46,14 @@ const PUBLIC_FILES = new Set([
   'pages/index.html', 'pages/404.html', 'pages/login.html', 'pages/register.html', 'pages/dashboard.html',
   'pages/grupos.html', 'pages/informes.html', 'pages/sucursales.html', 'pages/calendario.html', 'pages/logs.html',
   'pages/ayuda.html', 'pages/account-settings.html', 'pages/productos.html', 'pages/regiones.html',
-  'pages/generador-imagenes.html',
+  'pages/generador-imagenes.html', 'pages/plantillas.html',
   'scripts/app.js', 'scripts/marketing-analysis.js', 'scripts/account.js', 'scripts/theme.js', 'scripts/sw.js',
   'scripts/productos.js', 'scripts/regiones.js', 'scripts/egg-prices.js', 'scripts/region-data.js', 'scripts/price-artwork.js',
   'scripts/price-artwork-ui.js', 'scripts/social-artwork.js', 'scripts/company-templates.js', 'scripts/price-text.js',
   'scripts/chicken-catalog.js', 'scripts/sheet-labels.js', 'scripts/generador-imagenes.js',
-  'styles/style.css', 'styles/productos.css', 'styles/generador-imagenes.css', 'manifest.json',
+  'scripts/template-schema.js', 'scripts/template-renderer.js', 'scripts/template-artwork-ui.js',
+  'scripts/template-editor-logic.js', 'scripts/plantillas-editor.js', 'scripts/plantillas-nav.js',
+  'styles/style.css', 'styles/productos.css', 'styles/generador-imagenes.css', 'styles/plantillas.css', 'manifest.json',
   'img/precios/pollos.png', 'img/precios/amba.jpg', 'img/precios/costa.jpg',
   'output/pdf/politicas-privacidad-atlas.pdf', 'output/pdf/terminos-condiciones-atlas.pdf'
 ]);
