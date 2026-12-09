@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harness renderer plantilla</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  body{font-family:Inter,Arial,sans-serif;margin:16px;background:#f6f6f6;color:#222}
+  .row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+  .panel{background:#fff;padding:12px;border:1px solid #ddd;border-radius:8px}
+  canvas,img{max-width:100%;height:auto;display:block}
+  .stack{position:relative;display:inline-block;max-width:940px}
+  .stack img,.stack canvas{width:100%;height:auto}
+  .stack canvas.overlay{position:absolute;left:0;top:0;opacity:.5}
+  label{display:block;margin:8px 0 4px}
+  pre{white-space:pre-wrap;font-size:12px;max-width:940px}
+  .small{font-size:12px;color:#555}
+  button{margin-right:8px}
+</style>
+</head>
+<body>
+  <h1>Harness plantilla (local)</h1>
+  <p class="small">Carga <code>dev/fixtures/potage-huevos.json</code> y el fondo. No enlazar desde la app. Si no hay internet, Inter (Google Fonts) puede faltar: se mostrará aviso y se usará Arial como fallback.</p>
+  <div class="panel">
+    <label>Opacidad superposición (render sobre referencia): <span id="opv">50</span>%</label>
+    <input id="opacity" type="range" min="0" max="100" value="50" style="width:320px">
+    <label><input id="showRef" type="checkbox" checked> Mostrar imagen de referencia debajo</label>
+    <button id="run">Renderizar</button>
+    <span id="status" class="small"></span>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <div class="panel">
+      <h3>Superposición (referencia + render)</h3>
+      <div class="stack" id="stack">
+        <img id="ref" alt="Referencia/fondo">
+        <canvas id="out" class="overlay"></canvas>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Render solo</h3>
+      <canvas id="solo"></canvas>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <h3>Warnings / datos</h3>
+    <pre id="warnings"></pre>
+  </div>
+
+  <script src="../scripts/region-data.js"></script>
+  <script src="../scripts/template-schema.js"></script>
+  <script src="../scripts/template-renderer.js"></script>
+  <script>
+  const statusEl = document.getElementById('status');
+  const warningsEl = document.getElementById('warnings');
+  const out = document.getElementById('out');
+  const solo = document.getElementById('solo');
+  const ref = document.getElementById('ref');
+  const opacity = document.getElementById('opacity');
+  const opv = document.getElementById('opv');
+  const showRef = document.getElementById('showRef');
+
+  function setStatus(msg, err){ statusEl.textContent = msg; statusEl.style.color = err ? '#b00' : '#555'; }
+  opacity.addEventListener('input', ()=>{ opv.textContent = opacity.value; out.style.opacity = (Number(opacity.value)/100).toFixed(2); });
+  showRef.addEventListener('change', ()=>{ ref.style.display = showRef.checked ? 'block' : 'none'; });
+
+  async function loadImage(src){
+    return await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('No se pudo cargar la imagen: ' + src));
+      img.src = src;
+    });
+  }
+
+  async function run(){
+    try {
+      setStatus('Cargando...');
+      warningsEl.textContent = '';
+      const tpl = await (await fetch('./fixtures/potage-huevos.json', { cache: 'no-store' })).json();
+      const bgUrl = (tpl.background && tpl.background.url ? tpl.background.url : 'fixtures/potage-huevos-fondo.png').replace(/^dev\/fixtures\//, './fixtures/');
+      const bg = await loadImage(bgUrl);
+      ref.src = bgUrl;
+
+      const blancos = [ { tipo: 'B1', maple: 4700, cajon: 56400 }, { tipo: 'B2', maple: 4400, cajon: 52800 }, { tipo: 'B3', maple: 3800, cajon: 45600 } ];
+      const colorados = [ { tipo: 'C1', maple: 4800, cajon: 57600 }, { tipo: 'C2', maple: 4500, cajon: 54000 }, { tipo: 'C3', maple: 3900, cajon: 46800 } ];
+      const branches = [ { ubicacion: 'Mar del Plata', direccion: 'Av Presidente Alfonsin 1216', contacto: '11 0000-0000' } ];
+
+      let fontWarning = [];
+      try {
+        await TemplateRenderer.loadFonts(tpl, document);
+      } catch (e) {
+        // Harness dev-only: el renderer falla con error claro; aqui mostramos aviso y seguimos con fallback visual del canvas.
+        fontWarning = [e.message + ' (Aviso solo del harness dev: se usara Arial como fallback visual.)'];
+        console.warn(e);
+      }
+
+      // Render pass 1: fondo + tabla blancos + sucursales
+      const r = await TemplateRenderer.render({
+        template: tpl,
+        data: { tables: { 'huevos-blancos': blancos, 'huevos-colorados': colorados }, branches: branches },
+        assets: { background: bg },
+        canvasFactory: (w,h)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; }
+      });
+
+      out.width = r.canvas.width; out.height = r.canvas.height;
+      out.getContext('2d').drawImage(r.canvas, 0, 0);
+      solo.width = r.canvas.width; solo.height = r.canvas.height;
+      solo.getContext('2d').drawImage(r.canvas, 0, 0);
+      out.style.opacity = (Number(opacity.value)/100).toFixed(2);
+      const allWarnings = [].concat(fontWarning, r.warnings || []);
+      warningsEl.textContent = (allWarnings.length ? JSON.stringify(allWarnings, null, 2) : 'Sin warnings') + '\n\nDatos: B1 4700/56400, B2 4400/52800, B3 3800/45600, C1 4800/57600, C2 4500/54000, C3 3900/46800. Sede: Av Presidente Alfonsin 1216.';
+      setStatus('Listo. Salida ' + r.canvas.width + 'x' + r.canvas.height + ' | Warnings: ' + allWarnings.length);
+    } catch (e) {
+      console.error(e);
+      setStatus(e.message || String(e), true);
+      warningsEl.textContent = String(e && e.stack || e);
+    }
+  }
+  document.getElementById('run').addEventListener('click', run);
+  run();
+  </script>
+</body>
+</html>

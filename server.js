@@ -48,7 +48,7 @@ const PUBLIC_FILES = new Set([
   'pages/ayuda.html', 'pages/account-settings.html', 'pages/productos.html', 'pages/regiones.html',
   'pages/generador-imagenes.html',
   'scripts/app.js', 'scripts/marketing-analysis.js', 'scripts/account.js', 'scripts/theme.js', 'scripts/sw.js',
-  'scripts/productos.js', 'scripts/regiones.js', 'scripts/egg-prices.js', 'scripts/price-artwork.js',
+  'scripts/productos.js', 'scripts/regiones.js', 'scripts/egg-prices.js', 'scripts/region-data.js', 'scripts/price-artwork.js',
   'scripts/price-artwork-ui.js', 'scripts/social-artwork.js', 'scripts/company-templates.js', 'scripts/price-text.js',
   'scripts/chicken-catalog.js', 'scripts/sheet-labels.js', 'scripts/generador-imagenes.js',
   'styles/style.css', 'styles/productos.css', 'styles/generador-imagenes.css', 'manifest.json',
@@ -139,6 +139,7 @@ app.use('/api/historial', historialRoutes);
 app.use('/api/informes', informesRoutes);
 app.use('/api/zonas', zonasRoutes);
 app.use('/api/productos', require('./routes/productos'));
+app.use('/api/plantillas', require('./routes/plantillas'));
 app.use('/api/sucursales', sucursalesRoutes);
 app.use('/api/calendario', calendarioRoutes);
 app.use('/api/notificaciones', notificacionesRoutes);

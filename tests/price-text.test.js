@@ -17,9 +17,11 @@ test('missing prices are explicitly counted, zero retained, invalid prices and i
  data.huevos[0].precio_cajon=1;assert.throws(()=>build(data,directory,{region:'R1'}),/12 maples/);
  data.huevos[0].precio_maple='4900';assert.throws(()=>build(data,directory,{region:'R1'}),/inválidos/);
 });
-test('disabled categories, inactive branches and missing directory fields fail safely',()=>{
+test('disabled categories, inactive branches and missing directory links fail safely',()=>{
  const data=fixture();data.regionProductos=[{region_id:'R1',tipo:'huevos',activo:'No'}];assert.throws(()=>build(data,directory,{region:'R1',type:'huevos'}),/No hay productos/);
- assert.throws(()=>build(fixture(),[{...directory[0],horario:''}],{region:'R1',branch:'S1'}),/horario/);
+ const partial=build(fixture(),[{...directory[0],horario:''}],{region:'R1',branch:'S1'});
+ assert.equal(partial.incompleteBranches[0].ubicacion,'Merlo');
+ assert.ok(!partial.text.includes('Horarios:'));
  assert.throws(()=>build(fixture(),[{...directory[0],activo:false}],{region:'R1',branch:'S1'}),/activas/);
  assert.throws(()=>build(fixture(),[],{region:'R1'}),/vínculo/);
 });
