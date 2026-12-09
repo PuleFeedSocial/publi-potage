@@ -63,6 +63,8 @@ const servePublic = express.static(__dirname, {
     if (filePath.endsWith('scripts' + path.sep + 'sw.js')) {
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Service-Worker-Allowed', '/');
+    } else if (/\.(?:png|jpg|jpeg|webp|svg|ico)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=3600');
     } else {
       res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
     }
