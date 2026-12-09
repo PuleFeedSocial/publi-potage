@@ -51,7 +51,7 @@ async function listTemplates({ empresa, producto } = {}) {
   const where = []; const params = [];
   if (empresa) { where.push('LOWER(empresa)=LOWER(?)'); params.push(String(empresa).trim()); }
   if (producto) { where.push('LOWER(producto)=LOWER(?)'); params.push(String(producto).trim()); }
-  const sql = `SELECT id, name, empresa, producto, schema_version, background_mime, background_sha256, octet_length(background_bytes) AS background_size, created_at, updated_at
+  const sql = `SELECT id, name, empresa, producto, schema_version, template_json->'branchRange' AS branch_range, background_mime, background_sha256, octet_length(background_bytes) AS background_size, created_at, updated_at
     FROM plantillas ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY empresa ASC, producto ASC, updated_at DESC, id DESC`;
   return await db.all(sql, params);
 }
@@ -117,9 +117,32 @@ async function getTemplateBackground(id) {
   return { id: row.id, bytes: row.background_bytes, mime: row.background_mime || 'application/octet-stream', sha256: row.background_sha256 || '', updated_at: row.updated_at };
 }
 
+async function duplicateTemplate(id, { empresa, nombre } = {}, dbOverride) {
+  const targetEmpresa = String(empresa || '').trim();
+  if (!targetEmpresa) { const e = new Error('La empresa destino es obligatoria.'); e.status = 400; throw e; }
+  const db = dbOverride || await getDb();
+  const orig = await db.get(`SELECT id, name, empresa, producto, schema_version, template_json, background_bytes, background_mime, background_sha256
+    FROM plantillas WHERE id=?`, [id]);
+  if (!orig) return null;
+  const tpl = orig.template_json && typeof orig.template_json === 'object' ? JSON.parse(JSON.stringify(orig.template_json)) : {};
+  const newName = sanitizeName(nombre || `${orig.name} (${targetEmpresa})`);
+  tpl.empresa = targetEmpresa;
+  tpl.nombre = newName;
+  const res = await db.run(`INSERT INTO plantillas (name, empresa, producto, schema_version, template_json, background_bytes, background_mime, background_sha256, created_at, updated_at)
+    VALUES (?,?,?,?,?::jsonb,?,?,?, NOW(), NOW()) RETURNING id`,
+    [newName, targetEmpresa, orig.producto, Number(orig.schema_version || 1), JSON.stringify(tpl), orig.background_bytes || null, orig.background_mime || null, orig.background_sha256 || null]);
+  const newId = res && res.rows && res.rows[0] ? res.rows[0].id : res.lastInsertRowid;
+  if (orig.background_bytes) {
+    tpl.id = String(newId);
+    tpl.background = { ...(tpl.background || {}), url: `/api/plantillas/${newId}/fondo` };
+    await db.run('UPDATE plantillas SET template_json=?::jsonb, updated_at=NOW() WHERE id=?', [JSON.stringify(tpl), newId]);
+  }
+  return getTemplate(newId, db);
+}
+
 module.exports = {
   MAX_BG_BYTES, MIME_TO_EXT, EXT_TO_MIME,
   detectImageMime, sha256, sanitizeName, normalizeTemplatePayload,
-  listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate,
+  listTemplates, getTemplate, createTemplate, updateTemplate, deleteTemplate, duplicateTemplate,
   saveTemplateBackground, getTemplateBackground,
 };

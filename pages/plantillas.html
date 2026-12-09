@@ -43,6 +43,12 @@
             <div><label for="tpl-meta-producto" class="form-label mb-1">Producto</label><select id="tpl-meta-producto" class="form-select form-select-sm"><option value="huevos">Huevos</option><option value="pollos">Pollos</option></select></div>
             <div><label for="tpl-meta-outw" class="form-label mb-1">Salida ancho (px)</label><input id="tpl-meta-outw" type="number" class="form-control form-control-sm tpl-num-sm" value="2240"></div>
             <div><label for="tpl-meta-outh" class="form-label mb-1">Salida alto (px)</label><input id="tpl-meta-outh" type="number" class="form-control form-control-sm tpl-num-sm" value="1880"></div>
+            <div><label for="tpl-meta-minbranches" class="form-label mb-1">Sedes mín.</label><input id="tpl-meta-minbranches" type="number" min="0" class="form-control form-control-sm tpl-num-xs" placeholder="Todas"></div>
+            <div><label for="tpl-meta-maxbranches" class="form-label mb-1">Sedes máx.</label><input id="tpl-meta-maxbranches" type="number" min="0" class="form-control form-control-sm tpl-num-xs" placeholder="Todas"></div>
+            <div class="d-flex gap-1 align-items-end">
+              <div><label for="tpl-dup-empresa" class="form-label mb-1">Duplicar a empresa</label><input id="tpl-dup-empresa" type="text" list="tpl-empresas-dl" class="form-control form-control-sm" placeholder="Pluma Blanca SRL"></div>
+              <button id="tpl-duplicate" class="btn btn-sm btn-outline-secondary" type="button">Duplicar</button>
+            </div>
           </div>
           <div id="tpl-status" class="tpl-muted mt-2"></div>
           <div id="tpl-bg-warn" class="tpl-warn mt-1"></div>
@@ -88,6 +94,8 @@
             <div class="mt-2 d-flex flex-wrap gap-2">
               <button id="tpl-load-json" type="button" class="btn btn-sm btn-outline-secondary">Cargar JSON</button>
               <button id="tpl-copy-json" type="button" class="btn btn-sm btn-outline-secondary">Copiar JSON</button>
+              <button id="tpl-export-json" type="button" class="btn btn-sm btn-outline-secondary">Exportar .json</button>
+              <label class="btn btn-sm btn-outline-secondary mb-0">Importar .json<input id="tpl-import-json" type="file" accept="application/json,.json" hidden></label>
             </div>
           </div>
         </div>

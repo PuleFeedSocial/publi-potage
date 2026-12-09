@@ -37,12 +37,19 @@ function makeMockDb() {
           producto: params[2],
           schema_version: params[3],
           template_json: JSON.parse(params[4]),
-          background_bytes: null,
-          background_mime: null,
-          background_sha256: null,
-          background_size: 0
+          background_bytes: params.length >= 8 ? params[5] : null,
+          background_mime: params.length >= 8 ? params[6] : null,
+          background_sha256: params.length >= 8 ? params[7] : null,
+          background_size: params.length >= 8 && params[5] ? params[5].length : 0
         });
         return { rows: [{ id }], rowCount: 1 };
+      }
+      if (/^UPDATE plantillas SET template_json/i.test(sql)) {
+        const id = params[1];
+        const row = rows.get(id);
+        if (!row) return { rows: [], rowCount: 0 };
+        row.template_json = JSON.parse(params[0]);
+        return { rows: [], rowCount: 1 };
       }
       if (/^UPDATE plantillas SET background_bytes/i.test(sql)) {
         const id = params[params.length - 1];
@@ -128,4 +135,18 @@ test('permisos: requirePermission(view_productos) permite admin sin DB', async (
   let called = false;
   await requirePermission('view_productos')({ user: { role: 'admin' } }, {}, () => { called = true; });
   assert.equal(called, true);
+});
+
+test('duplicateTemplate clona plantilla y fondo entre empresas', async () => {
+  const db = makeMockDb();
+  await svc.createTemplate(validPayload(), db);
+  const pngBuf = Buffer.from([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]);
+  await svc.saveTemplateBackground(1, pngBuf, db);
+
+  const dup = await svc.duplicateTemplate(1, { empresa: 'Pluma Blanca SRL' }, db);
+  assert.equal(dup.id, 2);
+  assert.equal(dup.empresa, 'Pluma Blanca SRL');
+  assert.equal(dup.template.empresa, 'Pluma Blanca SRL');
+  assert.equal(dup.template.background.url, '/api/plantillas/2/fondo');
+  assert.equal(dup.background_mime, 'image/png');
 });

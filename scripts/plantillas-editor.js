@@ -182,6 +182,8 @@
     if ($('tpl-meta-producto')) $('tpl-meta-producto').value = t.producto || 'huevos';
     if ($('tpl-meta-outw')) $('tpl-meta-outw').value = (t.output && t.output.w) || 2240;
     if ($('tpl-meta-outh')) $('tpl-meta-outh').value = (t.output && t.output.h) || 1880;
+    if ($('tpl-meta-minbranches')) $('tpl-meta-minbranches').value = t.branchRange && t.branchRange.min != null ? String(t.branchRange.min) : '';
+    if ($('tpl-meta-maxbranches')) $('tpl-meta-maxbranches').value = t.branchRange && t.branchRange.max != null ? String(t.branchRange.max) : '';
     if ($('tpl-delete-tpl')) $('tpl-delete-tpl').disabled = !/^\d+$/.test(String(t.id || ''));
   }
 
@@ -193,6 +195,12 @@
     const ow = Math.max(100, Math.round(Number($('tpl-meta-outw')?.value) || 2240));
     const oh = Math.max(100, Math.round(Number($('tpl-meta-outh')?.value) || 1880));
     t.output = { w: ow, h: oh };
+    const minRaw = ($('tpl-meta-minbranches')?.value || '').trim();
+    const maxRaw = ($('tpl-meta-maxbranches')?.value || '').trim();
+    const min = minRaw === '' ? null : Math.max(0, Math.round(Number(minRaw)));
+    const max = maxRaw === '' ? null : Math.max(0, Math.round(Number(maxRaw)));
+    if (min !== null || max !== null) t.branchRange = { min, max };
+    else delete t.branchRange;
     commit();
   }
 
@@ -378,6 +386,19 @@
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp, { once: true });
   }
+  function collectGuides(excludeId) {
+    const gx = [0.5];
+    const gy = [0.5];
+    const t = getTpl();
+    (t.blocks || []).forEach((ob) => {
+      if (ob.id === excludeId) return;
+      const r = blockNormRect(ob);
+      gx.push(r.x, r.x + r.w / 2, r.x + r.w);
+      gy.push(r.y, r.y + r.h / 2, r.y + r.h);
+    });
+    return { gx, gy };
+  }
+
   function onPointerMove(e) {
     if (!drag) return;
     const ov = $('tpl-overlay');
@@ -391,7 +412,21 @@
     const snapOn = state.snapOn && !e.altKey;
     const step = 0.005;
     if (drag.mode === 'move') {
-      const nb = Logic.moveBlock(drag.orig, snapOn ? Logic.snap(dx, step) : dx, snapOn ? Logic.snap(dy, step) : dy);
+      const nb = Logic.moveBlock(drag.orig, dx, dy);
+      if (snapOn) {
+        const { gx, gy } = collectGuides(drag.id);
+        if (nb.type === 'text') {
+          nb.x = Logic.snapToGuides(nb.x, gx, step, true);
+          nb.y = Logic.snapToGuides(nb.y, gy, step, true);
+        } else if (nb.rect) {
+          nb.rect.x = Logic.snapToGuides(nb.rect.x, gx, step, true);
+          nb.rect.y = Logic.snapToGuides(nb.rect.y, gy, step, true);
+        } else if (nb.type === 'table') {
+          const sdx = Logic.snap(dx, step);
+          const sdy = Logic.snap(dy, step);
+          Object.assign(nb, Logic.moveBlock(drag.orig, sdx, sdy));
+        }
+      }
       Object.assign(b, nb);
     } else if (drag.mode === 'resize' && drag.orig.rect) {
       b.rect = Logic.resizeRect(drag.orig.rect, drag.handle, snapOn ? Logic.snap(dx, step) : dx, snapOn ? Logic.snap(dy, step) : dy, 0.02, 0.02);
@@ -684,6 +719,68 @@
     });
   }
 
+  async function duplicateToCompany() {
+    const targetEmpresa = ($('tpl-dup-empresa')?.value || '').trim();
+    if (!targetEmpresa) { setStatus('Indicá la empresa destino para duplicar.', true); return; }
+    const t = getTpl();
+    if (/^\d+$/.test(String(t.id || ''))) {
+      try {
+        const res = await api('/api/plantillas/' + t.id + '/duplicar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ empresa: targetEmpresa })
+        });
+        const row = res.data || res;
+        if (row && row.template) {
+          state.pendingBgFile = null;
+          row.template.id = String(row.id);
+          setTemplate(row.template, true);
+          await refreshList(String(row.id));
+          await loadBg();
+          setStatus(`Plantilla duplicada a ${targetEmpresa} (#${row.id}).`);
+        }
+      } catch (e) { setStatus(e.message || 'No se pudo duplicar.', true); }
+      return;
+    }
+    const clone = JSON.parse(JSON.stringify(t));
+    clone.id = (t.id || 'plantilla') + '-' + targetEmpresa.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    clone.empresa = targetEmpresa;
+    clone.nombre = (t.nombre || 'Plantilla') + ' (' + targetEmpresa + ')';
+    setTemplate(clone, true);
+    setStatus(`Borrador duplicado para ${targetEmpresa}. Guardá la plantilla para persistirlo.`);
+  }
+
+  function exportJsonFile() {
+    const t = getTpl();
+    const slug = String(t.nombre || t.id || 'plantilla').toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
+    const blob = new Blob([JSON.stringify(t, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = slug + '.plantilla.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setStatus('JSON exportado.');
+  }
+
+  async function importJsonFile(file) {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const v = Schema.validate(parsed);
+      if (!v.ok) {
+        setStatus('JSON importado inválido: ' + v.errors.slice(0, 3).map((e) => e.field + ': ' + e.message).join(' | '), true);
+        return;
+      }
+      state.pendingBgFile = null;
+      setTemplate(v.template, true);
+      await loadBg();
+      setStatus('Plantilla importada desde archivo JSON.');
+    } catch (e) { setStatus('No se pudo importar JSON: ' + e.message, true); }
+  }
+
   function bind() {
     const selTool = $('tpl-tool-select'); if (selTool) selTool.onclick = () => setTool('select');
     const addText = $('tpl-add-text'); if (addText) addText.onclick = () => addBlock('text');
@@ -695,7 +792,10 @@
     const redoBtn = $('tpl-redo'); if (redoBtn) redoBtn.onclick = redo;
     const save = $('tpl-save'); if (save) save.onclick = saveTemplate;
     const delTpl = $('tpl-delete-tpl'); if (delTpl) delTpl.onclick = deleteTemplate;
+    const dupBtn = $('tpl-duplicate'); if (dupBtn) dupBtn.onclick = duplicateToCompany;
     const loadJson = $('tpl-load-json'); if (loadJson) loadJson.onclick = loadFromJsonBox;
+    const exportJson = $('tpl-export-json'); if (exportJson) exportJson.onclick = exportJsonFile;
+    const importJson = $('tpl-import-json'); if (importJson) importJson.onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) importJsonFile(f); e.target.value = ''; };
     const copyJson = $('tpl-copy-json'); if (copyJson) copyJson.onclick = async () => {
       try { await navigator.clipboard.writeText($('tpl-json').value); setStatus('JSON copiado.'); }
       catch { $('tpl-json').select(); document.execCommand('copy'); setStatus('JSON copiado.'); }
@@ -711,7 +811,7 @@
     const extreme = $('tpl-extreme'); if (extreme) extreme.onchange = (e) => { state.extreme = !!e.target.checked; renderPreview(); };
     const snap = $('tpl-snap'); if (snap) snap.onchange = (e) => { state.snapOn = !!e.target.checked; };
 
-    ['tpl-meta-nombre', 'tpl-meta-empresa', 'tpl-meta-producto', 'tpl-meta-outw', 'tpl-meta-outh'].forEach((id) => {
+    ['tpl-meta-nombre', 'tpl-meta-empresa', 'tpl-meta-producto', 'tpl-meta-outw', 'tpl-meta-outh', 'tpl-meta-minbranches', 'tpl-meta-maxbranches'].forEach((id) => {
       const el = $(id); if (el) el.onchange = applyMetaFromInputs;
     });
 

@@ -44,3 +44,21 @@ test('history undo/redo', () => {
   assert.equal(h.canRedo(), false);
   assert.deepEqual(h.get(), {a:9});
 });
+
+test('snapToGuides snaps to nearby guides and Alt disables snap', () => {
+  assert.equal(logic.snapToGuides(0.496, [0.5], 0.005, true, 0.008), 0.5);
+  assert.equal(logic.snapToGuides(0.496, [0.5], 0.005, false, 0.008), 0.496);
+  assert.equal(logic.snapToGuides(0.213, [0.5], 0.005, true, 0.008), 0.215);
+});
+
+test('branch count variant filtering prioritizes matching range over generic', () => {
+  const templates = [
+    { id: 1, name: 'General', branch_range: null },
+    { id: 2, name: 'Chica', branch_range: { min: 1, max: 3 } },
+    { id: 3, name: 'Grande', branch_range: { min: 4, max: null } }
+  ];
+  assert.deepEqual(logic.filterTemplatesForBranches(templates, 2).map(t => t.id), [2]);
+  assert.deepEqual(logic.filterTemplatesForBranches(templates, 5).map(t => t.id), [3]);
+  assert.deepEqual(logic.filterTemplatesForBranches([templates[0]], 5).map(t => t.id), [1]);
+  assert.deepEqual(logic.filterTemplatesForBranches(templates, 0).map(t => t.id), [1]);
+});

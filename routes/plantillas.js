@@ -75,6 +75,17 @@ router.delete('/:id', requireAdmin, async (req, res) => {
   } catch (e) { return handle(res, e); }
 });
 
+router.post('/:id/duplicar', requireAdmin, express.json({ limit: '64kb' }), async (req, res) => {
+  try {
+    const id = integerId(req.params.id);
+    if (id === null) return res.status(400).json({ error: 'Identificador inválido.' });
+    if (!isPlainObject(req.body)) return res.status(400).json({ error: 'Datos inválidos.' });
+    const row = await svc.duplicateTemplate(id, req.body);
+    if (!row) return res.status(404).json({ error: 'Plantilla no encontrada.' });
+    return res.status(201).json({ data: row });
+  } catch (e) { return handle(res, e); }
+});
+
 router.post('/:id/fondo', requireAdmin, express.raw({ type: () => true, limit: '10mb' }), async (req, res) => {
   try {
     const id = integerId(req.params.id);

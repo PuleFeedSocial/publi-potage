@@ -137,6 +137,18 @@
     if (!out.background.url) err(errors, null, 'background.url', 'La plantilla debe tener una imagen de fondo.');
     if (!(out.background.w > 0) || !(out.background.h > 0)) err(errors, null, 'background', 'El fondo debe indicar ancho y alto reales en píxeles.');
     if (!(out.output.w > 0) || !(out.output.h > 0)) err(errors, null, 'output', 'La salida debe indicar ancho y alto en píxeles.');
+    if (t.branchRange !== undefined && t.branchRange !== null) {
+      if (!isObj(t.branchRange)) {
+        err(errors, null, 'branchRange', 'branchRange debe ser un objeto con min/max.');
+      } else {
+        const min = t.branchRange.min === null || t.branchRange.min === undefined || t.branchRange.min === '' ? null : Math.round(Number(t.branchRange.min));
+        const max = t.branchRange.max === null || t.branchRange.max === undefined || t.branchRange.max === '' ? null : Math.round(Number(t.branchRange.max));
+        if (min !== null && (!Number.isFinite(min) || min < 0)) err(errors, null, 'branchRange.min', 'El mínimo de sedes debe ser >= 0.');
+        if (max !== null && (!Number.isFinite(max) || max < 0)) err(errors, null, 'branchRange.max', 'El máximo de sedes debe ser >= 0.');
+        if (min !== null && max !== null && min > max) err(errors, null, 'branchRange', 'El mínimo de sedes no puede superar al máximo.');
+        if (min !== null || max !== null) out.branchRange = { min: min, max: max };
+      }
+    }
     if (!Array.isArray(t.blocks) || !t.blocks.length) err(errors, null, 'blocks', 'La plantilla debe tener al menos un bloque.');
     else out.blocks = t.blocks.map(function (b, i) { return validateBlock(b, i, errors); }).filter(Boolean);
 

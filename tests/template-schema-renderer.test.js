@@ -158,3 +158,17 @@ test('renderer: formatea dinero AR y valida datos inválidos', () => {
   assert.equal(renderer._internals.money(4700), '$4.700');
   assert.throws(() => renderer._internals.money(NaN), /inválidos/);
 });
+
+test('template-schema: valida branchRange min/max y rechaza rango invertido', () => {
+  const t = baseTemplate();
+  t.branchRange = { min: 1, max: 3 };
+  const ok = schema.validate(t);
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.template.branchRange, { min: 1, max: 3 });
+
+  const bad = baseTemplate();
+  bad.branchRange = { min: 5, max: 2 };
+  const errRes = schema.validate(bad);
+  assert.equal(errRes.ok, false);
+  assert.ok(errRes.errors.some(e => e.field === 'branchRange'));
+});
