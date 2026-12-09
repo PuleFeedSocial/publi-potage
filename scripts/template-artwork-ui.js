@@ -269,7 +269,7 @@
         .sort((a, b) => Number(a.dataset.rowIndex) - Number(b.dataset.rowIndex));
       const chosenKeys = selects.map((s) => s.value).filter(Boolean);
       if (new Set(chosenKeys).size !== chosenKeys.length) {
-        throw new Error('No repitas un producto en varias filas de "' + block.id + '".');
+        throw Object.assign(new Error('No repitas un producto en varias filas de "' + block.id + '".'), { isUserSelectionError: true });
       }
       tablesData[block.id] = selects.map((s) => (s.value ? (byKey.get(s.value) || null) : null));
     }
@@ -358,9 +358,15 @@
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       if (myVersion !== state.version) return;
-      if (preview) preview.hidden = true;
-      if (dlBtn) dlBtn.disabled = true;
-      setStatus(err.message || 'No se pudo renderizar la plantilla.', true);
+      if (err && err.isUserSelectionError) {
+        if (preview) preview.hidden = true;
+        if (dlBtn) dlBtn.disabled = true;
+        setStatus(err.message, true);
+        return;
+      }
+      const empresa = $('artwork-company') ? $('artwork-company').value : '';
+      const producto = $('artwork-template') && $('artwork-template').value === 'pollos' ? 'pollos' : 'huevos';
+      await fallbackToLegacy(empresa, producto);
     }
   }
 
@@ -400,6 +406,7 @@
   async function fallbackToLegacy(empresa, producto) {
     cancelInFlight();
     restoreLegacyHandlers();
+    const s = $('tpl-ui-status'); if (s) { s.textContent=''; s.style.color=''; }
     if (typeof artworkRegion !== 'undefined') artworkRegion = state.regionId;
     if (typeof artworkCompany !== 'undefined') artworkCompany = empresa || '';
     if ($('artwork-template')) $('artwork-template').value = producto === 'pollos' ? 'pollos' : 'costa';
@@ -443,15 +450,21 @@
         const v2 = ++state.version;
         const ac2 = new AbortController();
         state.abortController = ac2;
-        const d2 = await api('/api/plantillas/' + encodeURIComponent(tplSel.value), ac2.signal);
-        if (v2 !== state.version || ac2.signal.aborted) return;
-        buildRowSelections((d2.data || d2).template, producto);
-        await renderCurrentTemplate();
+        try {
+          const d2 = await api('/api/plantillas/' + encodeURIComponent(tplSel.value), ac2.signal);
+          if (v2 !== state.version || ac2.signal.aborted) return;
+          buildRowSelections((d2.data || d2).template, producto);
+          await renderCurrentTemplate();
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          if (v2 === state.version) await fallbackToLegacy(empresa, producto);
+        }
       };
       await renderCurrentTemplate();
     } catch (err) {
-      if (err && err.name !== 'AbortError' && myVersion === state.version) {
-        setStatus(err.message || 'No se pudo cargar la plantilla.', true);
+      if (err && err.name === 'AbortError') return;
+      if (myVersion === state.version) {
+        await fallbackToLegacy(empresa, producto);
       }
     }
   }
@@ -476,7 +489,7 @@
 
     try {
       const [tplRes, prodRes, dirRes] = await Promise.all([
-        api('/api/plantillas', signal),
+        api('/api/plantillas', signal).catch((e) => { if (e && e.name === 'AbortError') throw e; return { data: [] }; }),
         api('/api/productos', signal),
         api('/api/productos/sucursales', signal)
       ]);
@@ -525,7 +538,7 @@
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       if (myVersion !== state.version) return;
-      setStatus(err.message || 'No se pudo cargar el generador.', true);
+      await fallbackToLegacy('', state.productType);
     } finally {
       if (refreshBtn && myVersion === state.version) refreshBtn.disabled = false;
     }
