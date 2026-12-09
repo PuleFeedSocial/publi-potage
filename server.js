@@ -52,7 +52,7 @@ const PUBLIC_FILES = new Set([
   'pages/plantillas.html',
   'scripts/template-schema.js', 'scripts/template-renderer.js', 'scripts/template-artwork-ui.js',
   'scripts/template-editor-logic.js', 'scripts/plantillas-editor.js', 'styles/plantillas.css',
-  'scripts/plantillas-admin.js',
+  'scripts/plantillas-admin.js', 'scripts/plantillas-nav.js',
   'scripts/app.js', 'scripts/marketing-analysis.js', 'scripts/account.js', 'scripts/theme.js', 'scripts/sw.js',
   'scripts/productos.js', 'scripts/regiones.js', 'scripts/egg-prices.js', 'scripts/region-data.js', 'scripts/price-artwork.js',
   'scripts/price-artwork-ui.js', 'scripts/social-artwork.js', 'scripts/company-templates.js', 'scripts/price-text.js',
