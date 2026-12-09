@@ -168,23 +168,6 @@ async function initializeDb() {
     )
   `);
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS plantillas (
-      id SERIAL PRIMARY KEY,
-      name TEXT NOT NULL,
-      empresa TEXT NOT NULL,
-      producto TEXT NOT NULL,
-      schema_version INTEGER NOT NULL DEFAULT 1,
-      template_json JSONB NOT NULL,
-      background_bytes BYTEA,
-      background_mime TEXT,
-      background_sha256 TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-  await pool.query(`CREATE INDEX IF NOT EXISTS idx_plantillas_empresa_producto ON plantillas (empresa, producto)`);
-
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0');
   await pool.query('ALTER TABLE activation_codes DROP CONSTRAINT IF EXISTS activation_codes_used_by_fkey, ADD CONSTRAINT activation_codes_used_by_fkey FOREIGN KEY (used_by) REFERENCES users(id) ON DELETE SET NULL');
   await pool.query('ALTER TABLE logs DROP CONSTRAINT IF EXISTS logs_user_id_fkey, ADD CONSTRAINT logs_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL');

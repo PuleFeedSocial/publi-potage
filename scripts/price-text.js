@@ -1,9 +1,8 @@
 (function(root){
  const chicken=typeof module!=='undefined'&&module.exports?require('./chicken-catalog'):root.ChickenCatalog;
- const regionData=typeof module!=='undefined'&&module.exports?require('./region-data'):root.RegionData;
  const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
  const blank=v=>v==null||v==='';
- const money=regionData.moneyARS;
+ function money(v){if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1e10)throw Error('Hay precios inválidos. Revisalos antes de publicar.');return '$'+v.toLocaleString('es-AR',{maximumFractionDigits:2});}
  function build(data,directory,{region,branch='',search='',type='all',order='asc'}){
   const r=(data.regiones||[]).find(r=>r.region_id===region);
   if(!r||r.activa!=='Sí')throw Error('Seleccioná una región activa.');
@@ -26,19 +25,13 @@
    blocks.push(`${category==='pollos'?'🍗':category==='cerdos'?'🐷':'🥩'} ${item.producto}\n🔸 ${item.presentacion||'Precio'}: ${money(item.precio)}`);
   }
   if(!blocks.length)throw Error('No hay productos con precios cargados para estos filtros.');
-  const links=regionData.resolveBranchLinks(data,region,directory,{branchId:branch});
+  const links=(data.locales||[]).filter(l=>l.region_id===region&&(!branch||l.local_id===branch));
   if(!links.length)throw Error('La sucursal seleccionada no pertenece a esta región o no hay sucursales vinculadas. Revisá Regiones.');
-  const branches=links.map(({link,branch:match,ambiguous})=>{if(ambiguous||!match)throw Error('Revisá el vínculo de '+link.nombre_local+' en Regiones.');return match;}).filter(b=>b.activo!==false).sort((a,b)=>a.ubicacion.localeCompare(b.ubicacion,'es'));
+  const branches=links.map(l=>{const matches=directory.filter(b=>b.id===l.local_id);if(matches.length!==1)throw Error('Revisá el vínculo de '+l.nombre_local+' en Regiones.');return matches[0];}).filter(b=>b.activo!==false).sort((a,b)=>a.ubicacion.localeCompare(b.ubicacion,'es'));
   if(!branches.length)throw Error('No hay sucursales activas para publicar con estos filtros.');
-  const incompleteBranches=branches.filter(b=>!b.direccion?.trim()||!b.contacto?.trim()||!b.horario?.trim());
-  const details=branches.map(b=>{
-   const lines=[`📍 ${branch?'Sucursal':'Sede'} ${b.ubicacion}`];
-   if(b.direccion?.trim())lines.push(`🗺️ Dirección: ${b.direccion}`);
-   if(b.horario?.trim())lines.push(`⏰ Horarios: ${b.horario}`);
-   if(b.contacto?.trim())lines.push(`📱 WhatsApp: ${b.contacto}`);
-   return lines.join('\n');
-  });
-  return {text:['🛒 NUESTROS PRECIOS MAYORISTAS Y MINORISTAS:',...blocks,'⚠️ (Sujeto a disponibilidad de stock)',branch?'👇 ¡Vení a visitarnos! Te esperamos en nuestra sucursal: 👇':'👇 ¡Vení a visitarnos! Te esperamos en nuestras sucursales: 👇',...details,'🚚 ¡Acercate a tu punto de venta más cercano o mandanos un mensajito para consultar stock! Tu consulta no molesta. 💛'].join('\n\n'),omitted,regionName:r.nombre_region,incompleteBranches};
+  for(const b of branches)if(!b.direccion?.trim()||!b.contacto?.trim()||!b.horario?.trim())throw Error('Completá dirección, contacto y horario de '+b.ubicacion+' en Sucursales.');
+  const details=branches.map(b=>`📍 ${branch?'Sucursal':'Sede'} ${b.ubicacion}\n🗺️ Dirección: ${b.direccion}\n⏰ Horarios: ${b.horario}\n📱 WhatsApp: ${b.contacto}`);
+  return {text:['🛒 NUESTROS PRECIOS MAYORISTAS Y MINORISTAS:',...blocks,'⚠️ (Sujeto a disponibilidad de stock)',branch?'👇 ¡Vení a visitarnos! Te esperamos en nuestra sucursal: 👇':'👇 ¡Vení a visitarnos! Te esperamos en nuestras sucursales: 👇',...details,'🚚 ¡Acercate a tu punto de venta más cercano o mandanos un mensajito para consultar stock! Tu consulta no molesta. 💛'].join('\n\n'),omitted,regionName:r.nombre_region};
  }
  if(typeof module!=='undefined'&&module.exports)module.exports={build};else root.PriceText={build};
 })(typeof globalThis!=='undefined'?globalThis:this);
@@ -58,7 +51,7 @@ if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()
    if(prices.status!==200||branches.status!==200)throw Error('No se pudieron actualizar los datos. Cerrá y volvé a intentar.');
    const result=PriceText.build(prices.body,branches.body.data||[],filters);
    el('price-text-content').value=result.text;el('price-text-copy').disabled=false;
-   el('price-text-status').textContent='Región '+result.regionName+' · Se aplicaron los filtros actuales.'+(result.omitted?' Se omitieron '+result.omitted+' productos sin precios cargados.':'')+(result.incompleteBranches.length?' '+result.incompleteBranches.map(b=>b.ubicacion).join(', ')+' tiene datos de sucursal incompletos; el texto incluye únicamente los datos disponibles.':'');
+   el('price-text-status').textContent='Región '+result.regionName+' · Se aplicaron los filtros actuales.'+(result.omitted?' Se omitieron '+result.omitted+' productos sin precios cargados.':'');
   }catch(error){if(request===version)el('price-text-status').textContent=error.name==='TimeoutError'?'La consulta tardó demasiado. Cerrá y volvé a intentar.':error.message;}
  };
  el('price-text-copy').onclick=async()=>{
