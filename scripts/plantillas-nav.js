@@ -3,8 +3,8 @@
     const isAdmin = typeof sessionRole === 'function' && sessionRole() === 'admin';
     const link = document.getElementById('btn-nav-plantillas');
     if (link) {
-      link.hidden = !isAdmin;
-      link.style.display = isAdmin ? '' : 'none';
+      link.hidden = false;
+      link.style.display = '';
     }
     if (typeof syncSidebarGroups === 'function') syncSidebarGroups();
 
