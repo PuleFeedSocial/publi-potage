@@ -6,10 +6,10 @@ const MIME_TO_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'we
 const EXT_TO_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
 
 function detectImageMime(buf) {
-  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return 'image/png';
-  if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return 'image/jpeg';
-  if (buf.slice(0,4).toString('ascii') === 'RIFF' && buf.slice(8,12).toString('ascii') === 'WEBP') return 'image/webp';
+  if (!Buffer.isBuffer(buf) || buf.length < 4) return null;
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return 'image/png';
+  if (buf.length >= 3 && buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return 'image/jpeg';
+  if (buf.length >= 12 && buf.slice(0,4).toString('ascii') === 'RIFF' && buf.slice(8,12).toString('ascii') === 'WEBP') return 'image/webp';
   // SVG sniff (text/xml) => reject
   const head = buf.slice(0, 256).toString('utf8').trim().toLowerCase();
   if (head.startsWith('<svg') || (head.startsWith('<?xml') && head.includes('<svg'))) return 'image/svg+xml';
@@ -30,7 +30,7 @@ function normalizeTemplatePayload(payload) {
   const v = validate(template);
   if (!v.ok) {
     const msg = v.errors.slice(0, 6).map(e => (e.blockId ? `[${e.blockId}] ` : '') + e.field + ': ' + e.message).join(' | ');
-    const err = new Error('La plantilla no es v?lida: ' + msg);
+    const err = new Error('La plantilla no es válida: ' + msg);
     err.status = 400;
     throw err;
   }
@@ -39,10 +39,11 @@ function normalizeTemplatePayload(payload) {
   const producto = String(body.producto || template.producto || '').trim();
   if (!empresa) { const err = new Error('La empresa es obligatoria.'); err.status = 400; throw err; }
   if (!['huevos','pollos'].includes(producto)) { const err = new Error('El producto debe ser huevos o pollos.'); err.status = 400; throw err; }
-  template.empresa = empresa;
-  template.producto = producto;
-  template.nombre = name;
-  return { name, empresa, producto, template: v.template };
+  const outTemplate = v.template;
+  outTemplate.empresa = empresa;
+  outTemplate.producto = producto;
+  outTemplate.nombre = name;
+  return { name, empresa, producto, template: outTemplate };
 }
 
 async function listTemplates({ empresa, producto } = {}) {
@@ -55,51 +56,58 @@ async function listTemplates({ empresa, producto } = {}) {
   return await db.all(sql, params);
 }
 
-async function getTemplate(id) {
-  const db = await getDb();
+async function getTemplate(id, dbOverride) {
+  const db = dbOverride || await getDb();
   const row = await db.get(`SELECT id, name, empresa, producto, schema_version, template_json, background_mime, background_sha256, octet_length(background_bytes) AS background_size, created_at, updated_at
     FROM plantillas WHERE id=?`, [id]);
   if (!row) return null;
   return { ...row, template: row.template_json, template_json: undefined };
 }
 
-async function createTemplate(payload) {
-  const db = await getDb();
+async function createTemplate(payload, dbOverride) {
+  const db = dbOverride || await getDb();
   const norm = normalizeTemplatePayload(payload);
   const res = await db.run(`INSERT INTO plantillas (name, empresa, producto, schema_version, template_json, created_at, updated_at)
     VALUES (?,?,?,?,?::jsonb, NOW(), NOW()) RETURNING id`,
     [norm.name, norm.empresa, norm.producto, Number(norm.template.schemaVersion||1), JSON.stringify(norm.template)]);
-  return getTemplate(res.lastInsertRowid);
+  const newId = res && res.rows && res.rows[0] ? res.rows[0].id : res.lastInsertRowid;
+  return getTemplate(newId, db);
 }
 
-async function updateTemplate(id, payload) {
-  const db = await getDb();
+async function updateTemplate(id, payload, dbOverride) {
+  const db = dbOverride || await getDb();
   const existing = await db.get('SELECT id FROM plantillas WHERE id=?', [id]);
   if (!existing) return null;
   const norm = normalizeTemplatePayload(payload);
   await db.run(`UPDATE plantillas SET name=?, empresa=?, producto=?, schema_version=?, template_json=?::jsonb, updated_at=NOW() WHERE id=?`,
     [norm.name, norm.empresa, norm.producto, Number(norm.template.schemaVersion||1), JSON.stringify(norm.template), id]);
-  return getTemplate(id);
+  return getTemplate(id, db);
 }
 
-async function deleteTemplate(id) {
-  const db = await getDb();
+async function deleteTemplate(id, dbOverride) {
+  const db = dbOverride || await getDb();
   const res = await db.run('DELETE FROM plantillas WHERE id=?', [id]);
-  return res.changes > 0;
+  return Number(res && (res.rowCount !== undefined ? res.rowCount : res.changes)) > 0;
 }
 
-async function saveTemplateBackground(id, buf) {
-  if (!Buffer.isBuffer(buf) || !buf.length) { const e=new Error('No se recibi? ning?n archivo.'); e.status=400; throw e; }
-  if (buf.length > MAX_BG_BYTES) { const e=new Error('La imagen supera el m?ximo de 10 MB.'); e.status=413; throw e; }
+async function saveTemplateBackground(id, buf, dbOverride) {
+  if (!Buffer.isBuffer(buf) || !buf.length) { const e=new Error('No se recibió ningún archivo.'); e.status=400; throw e; }
+  if (buf.length > MAX_BG_BYTES) { const e=new Error('La imagen supera el máximo de 10 MB.'); e.status=413; throw e; }
   const mime = detectImageMime(buf);
-  if (mime === 'image/svg+xml') { const e=new Error('SVG no est? permitido. Us? PNG, JPG o WEBP.'); e.status=400; throw e; }
-  if (!MIME_TO_EXT[mime]) { const e=new Error('Formato no soportado. Us? PNG, JPG o WEBP.'); e.status=400; throw e; }
-  const db = await getDb();
-  const existing = await db.get('SELECT id FROM plantillas WHERE id=?', [id]);
+  if (mime === 'image/svg+xml') { const e=new Error('SVG no está permitido. Usá PNG, JPG o WEBP.'); e.status=400; throw e; }
+  if (!MIME_TO_EXT[mime]) { const e=new Error('Formato no soportado. Usá PNG, JPG o WEBP.'); e.status=400; throw e; }
+  const db = dbOverride || await getDb();
+  const existing = await db.get('SELECT id, template_json FROM plantillas WHERE id=?', [id]);
   if (!existing) return null;
   const hash = sha256(buf);
-  await db.run(`UPDATE plantillas SET background_bytes=$1, background_mime=$2, background_sha256=$3, updated_at=NOW() WHERE id=$4`, [buf, mime, hash, id]);
-  return getTemplate(id);
+  const tpl = existing.template_json && typeof existing.template_json === 'object' ? { ...existing.template_json } : null;
+  if (tpl) {
+    tpl.background = { ...(tpl.background || {}), url: `/api/plantillas/${id}/fondo` };
+    await db.run(`UPDATE plantillas SET background_bytes=?, background_mime=?, background_sha256=?, template_json=?::jsonb, updated_at=NOW() WHERE id=?`, [buf, mime, hash, JSON.stringify(tpl), id]);
+  } else {
+    await db.run(`UPDATE plantillas SET background_bytes=?, background_mime=?, background_sha256=?, updated_at=NOW() WHERE id=?`, [buf, mime, hash, id]);
+  }
+  return getTemplate(id, db);
 }
 
 async function getTemplateBackground(id) {

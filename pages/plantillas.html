@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Editor de plantillas - Potage</title>
+  <title>Editor de plantillas — Potage</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -13,27 +13,36 @@
 </head>
 <body>
   <div class="d-flex min-vh-100">
-    <div class="sidebar p-3 d-flex flex-column" class="sidebar p-3 d-flex flex-column tpl-sidebar">
-      <img src="/img/Logotipo_Potage.svg" alt="Potage" class="img-fluid mb-4" class="img-fluid mb-4 tpl-logo">
+    <div class="sidebar p-3 d-flex flex-column tpl-sidebar">
+      <img src="/img/isotiposinfondo.png" alt="Potage" class="img-fluid mb-4 tpl-logo">
       <nav class="flex-grow-1"><ul class="nav flex-column gap-2" id="sidebar-nav"></ul></nav>
-      <div class="mt-auto pt-3 border-top border-secondary"><div id="user-info" class="small mb-2"></div><button id="btn-logout" class="btn btn-outline-light btn-sm w-100">Cerrar sesion</button></div>
+      <div class="mt-auto pt-3 border-top border-secondary"><div id="user-info" class="small mb-2"></div><button id="btn-logout" class="btn btn-outline-light btn-sm w-100">Cerrar sesión</button></div>
     </div>
     <main class="flex-grow-1 p-4">
       <div class="d-flex justify-content-between align-items-center mb-3">
         <h1 class="h3 mb-0">Editor de plantillas (admin)</h1>
         <div class="small text-muted">Bandera: <code>window.PLANTILLAS_EDITOR = true</code> (apagada por defecto)</div>
       </div>
-      <div id="tpl-gate" class="alert alert-warning">Esta pantalla est? detr?s de una bandera apagada por defecto. Para probar en local, ejecut? <code>window.PLANTILLAS_EDITOR=true; location.reload()</code> en consola.</div>
+      <div id="tpl-gate" class="alert alert-warning">Esta pantalla está detrás de una bandera apagada por defecto. Para probar en local, ejecutá <code>window.PLANTILLAS_EDITOR=true; location.reload()</code> en consola.</div>
       <div id="tpl-root" hidden>
         <div class="tpl-panel mb-3">
           <div class="d-flex flex-wrap gap-2 align-items-end">
-            <div><label class="form-label mb-1">Plantilla</label><select id="tpl-list" class="form-select form-select-sm" class="form-select form-select-sm tpl-select-template"></select></div>
+            <div><label for="tpl-list" class="form-label mb-1">Plantilla</label><select id="tpl-list" class="form-select form-select-sm tpl-select-template"></select></div>
             <button id="tpl-new" class="btn btn-sm btn-outline-secondary" type="button">Nueva</button>
             <button id="tpl-refresh" class="btn btn-sm btn-outline-secondary" type="button">Recargar lista</button>
             <button id="tpl-save" class="btn btn-sm btn-primary" type="button">Guardar plantilla</button>
-            <div><label class="form-label mb-1">Fondo (PNG/JPG/WEBP)</label><input id="tpl-bg-file" type="file" accept="image/png,image/jpeg,image/webp" class="form-control form-control-sm"></div>
+            <button id="tpl-delete-tpl" class="btn btn-sm btn-outline-danger" type="button" disabled>Eliminar plantilla</button>
+            <div><label for="tpl-bg-file" class="form-label mb-1">Fondo (PNG/JPG/WEBP)</label><input id="tpl-bg-file" type="file" accept="image/png,image/jpeg,image/webp" class="form-control form-control-sm"></div>
+            <div><label for="tpl-region" class="form-label mb-1">Región vista previa</label><select id="tpl-region" class="form-select form-select-sm"><option value="">Datos de ejemplo</option></select></div>
             <label class="form-check-label small"><input id="tpl-extreme" type="checkbox" class="form-check-input"> Valores extremos</label>
             <label class="form-check-label small"><input id="tpl-snap" type="checkbox" class="form-check-input" checked> Snap (Alt desactiva)</label>
+          </div>
+          <div class="d-flex flex-wrap gap-2 align-items-end mt-2">
+            <div><label for="tpl-meta-nombre" class="form-label mb-1">Nombre</label><input id="tpl-meta-nombre" type="text" class="form-control form-control-sm" placeholder="Nombre de plantilla"></div>
+            <div><label for="tpl-meta-empresa" class="form-label mb-1">Empresa</label><input id="tpl-meta-empresa" type="text" list="tpl-empresas-dl" class="form-control form-control-sm" placeholder="Potage SRL"><datalist id="tpl-empresas-dl"></datalist></div>
+            <div><label for="tpl-meta-producto" class="form-label mb-1">Producto</label><select id="tpl-meta-producto" class="form-select form-select-sm"><option value="huevos">Huevos</option><option value="pollos">Pollos</option></select></div>
+            <div><label for="tpl-meta-outw" class="form-label mb-1">Salida ancho (px)</label><input id="tpl-meta-outw" type="number" class="form-control form-control-sm tpl-num-sm" value="2240"></div>
+            <div><label for="tpl-meta-outh" class="form-label mb-1">Salida alto (px)</label><input id="tpl-meta-outh" type="number" class="form-control form-control-sm tpl-num-sm" value="1880"></div>
           </div>
           <div id="tpl-status" class="tpl-muted mt-2"></div>
           <div id="tpl-bg-warn" class="tpl-warn mt-1"></div>
@@ -43,20 +52,21 @@
           <div class="tpl-panel">
             <h2 class="h6">Herramientas</h2>
             <div class="tpl-toolbar mb-2">
-              <button id="tpl-add-text" type="button" class="btn btn-sm btn-outline-secondary">+ Texto</button>
+              <button id="tpl-tool-select" type="button" class="btn btn-sm btn-outline-primary active">Seleccionar</button>
               <button id="tpl-add-table" type="button" class="btn btn-sm btn-outline-secondary">+ Tabla</button>
+              <button id="tpl-add-text" type="button" class="btn btn-sm btn-outline-secondary">+ Texto</button>
               <button id="tpl-add-branches" type="button" class="btn btn-sm btn-outline-secondary">+ Sucursales</button>
               <button id="tpl-add-image" type="button" class="btn btn-sm btn-outline-secondary">+ Logo</button>
             </div>
-            <div class="mb-2">
+            <div class="mb-2 d-flex flex-wrap gap-1">
               <button id="tpl-undo" type="button" class="btn btn-sm btn-outline-secondary">Deshacer</button>
               <button id="tpl-redo" type="button" class="btn btn-sm btn-outline-secondary">Rehacer</button>
               <button id="tpl-delete" type="button" class="btn btn-sm btn-outline-danger">Eliminar</button>
             </div>
-            <p class="tpl-muted">Atajos: flechas 1px, Shift+flechas 10px, Supr eliminar, Ctrl+Z/Y deshacer/rehacer. Arrastr? bloques. Manija = redimensionar (rect?ngulos).</p>
+            <p class="tpl-muted">Atajos: flechas 1px, Shift+flechas 10px, Supr eliminar, Ctrl+Z/Y deshacer/rehacer. Arrastrá bloques. Manija = redimensionar (rectángulos).</p>
             <hr>
             <h2 class="h6">Inspector</h2>
-            <div id="tpl-inspector" class="tpl-muted">Seleccion? un bloque.</div>
+            <div id="tpl-inspector" class="tpl-muted">Seleccioná un bloque.</div>
           </div>
 
           <div class="tpl-panel">
@@ -65,17 +75,17 @@
               <canvas id="tpl-canvas" width="940" height="788"></canvas>
               <div id="tpl-overlay" class="tpl-overlay"></div>
             </div>
-            <p class="tpl-muted mt-2">Las cajas son gu?as DOM; el render final usa el mismo renderer que la descarga.</p>
+            <p class="tpl-muted mt-2">Las cajas usan porcentajes sobre el lienzo; la vista previa usa el mismo renderer que la descarga.</p>
           </div>
 
           <div class="tpl-panel">
             <h2 class="h6">Vista previa (renderer real)</h2>
             <canvas id="tpl-preview" class="tpl-preview-canvas"></canvas>
             <h3 class="h6 mt-3">Warnings</h3>
-            <pre id="tpl-warnings" class="tpl-muted" class="tpl-muted tpl-pre"></pre>
+            <pre id="tpl-warnings" class="tpl-muted tpl-pre"></pre>
             <h3 class="h6 mt-3">JSON (fuente de verdad)</h3>
-            <textarea id="tpl-json" class="form-control" class="form-control tpl-jsonbox"></textarea>
-            <div class="mt-2 d-flex gap-2">
+            <textarea id="tpl-json" class="form-control tpl-jsonbox"></textarea>
+            <div class="mt-2 d-flex flex-wrap gap-2">
               <button id="tpl-load-json" type="button" class="btn btn-sm btn-outline-secondary">Cargar JSON</button>
               <button id="tpl-copy-json" type="button" class="btn btn-sm btn-outline-secondary">Copiar JSON</button>
             </div>
@@ -88,6 +98,8 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/scripts/app.js"></script>
   <script src="/scripts/region-data.js"></script>
+  <script src="/scripts/company-templates.js"></script>
+  <script src="/scripts/price-artwork.js"></script>
   <script src="/scripts/template-schema.js"></script>
   <script src="/scripts/template-renderer.js"></script>
   <script src="/scripts/template-editor-logic.js"></script>

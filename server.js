@@ -35,7 +35,11 @@ app.use((req, res, next) => {
 app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true }));
-app.use('/api', require('./services/validation').objectBody);
+const { objectBody } = require('./services/validation');
+app.use('/api', (req, res, next) => {
+  if (req.method === 'POST' && /^\/plantillas\/[^/]+\/fondo$/.test(req.path)) return next();
+  return objectBody(req, res, next);
+});
 
 // Archivos públicos: solo front-end. Nunca servir código del servidor,
 // node_modules, .env, package.json ni la base de datos.
@@ -46,6 +50,7 @@ const PUBLIC_FILES = new Set([
   'pages/ayuda.html', 'pages/account-settings.html', 'pages/productos.html', 'pages/regiones.html',
   'pages/generador-imagenes.html',
   'pages/plantillas.html',
+  'scripts/template-schema.js', 'scripts/template-renderer.js', 'scripts/template-artwork-ui.js',
   'scripts/template-editor-logic.js', 'scripts/plantillas-editor.js', 'styles/plantillas.css',
   'scripts/plantillas-admin.js',
   'scripts/app.js', 'scripts/marketing-analysis.js', 'scripts/account.js', 'scripts/theme.js', 'scripts/sw.js',
