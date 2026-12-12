@@ -3244,6 +3244,45 @@ html[data-theme="dark"] .perm-count {
     margin-left: auto;
 }
 
+/* Leyenda: explica el color de las tareas asignadas al usuario actual. */
+.cal-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid #ddd6fe;
+    background: #f5f3ff;
+    color: #5b21b6;
+    font-size: 0.7rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.cal-legend[hidden] {
+    display: none;
+}
+
+.cal-legend i {
+    font-size: 0.72rem;
+}
+
+.cal-legend-count {
+    padding-left: 5px;
+    border-left: 1px solid #ddd6fe;
+    font-weight: 700;
+}
+
+html[data-theme="dark"] .cal-legend {
+    border-color: #4c1d95;
+    background: #2e1065;
+    color: #ddd6fe;
+}
+
+html[data-theme="dark"] .cal-legend-count {
+    border-left-color: #4c1d95;
+}
+
 /* ---------- Layout ---------- */
 .cal-layout {
     display: grid;
@@ -3555,9 +3594,24 @@ html[data-theme="dark"] .perm-count {
     opacity: 0.85;
 }
 
+/* Tareas/eventos asignados al usuario actual: color propio (violeta) para
+   distinguirlos de los eventos (azul) y las tareas generales (ámbar). */
 .cal-chip.is-my-task {
-    box-shadow: 0 0 0 1.5px var(--primary-color);
+    background: #f5f3ff;
+    color: #5b21b6;
+    border-left-color: #8b5cf6;
+    box-shadow: 0 0 0 1.5px #c4b5fd;
     font-weight: 700;
+}
+
+.cal-chip.is-my-task.is-done {
+    background: #ede9fe;
+    color: #6d28d9;
+    border-left-color: #a78bfa;
+}
+
+.cal-chip.is-my-task .chip-ic-mine {
+    color: #7c3aed;
 }
 
 .cal-chip .chip-ic-mine {
@@ -3567,7 +3621,7 @@ html[data-theme="dark"] .perm-count {
 }
 
 .cal-meta-assigned-me {
-    color: var(--primary-color) !important;
+    color: #6d28d9 !important;
     font-weight: 600;
 }
 
@@ -3974,6 +4028,11 @@ html[data-theme="dark"] .perm-count {
     opacity: 0.75;
 }
 
+/* Elemento asignado al usuario actual: barra violeta coherente con el chip. */
+.cal-item.is-my-task {
+    border-left: 3px solid #8b5cf6;
+}
+
 .cal-item-icon {
     width: 32px;
     height: 32px;
@@ -4306,7 +4365,20 @@ html[data-theme="dark"] .cal-chip.is-done {
 }
 
 html[data-theme="dark"] .cal-chip.is-my-task {
-    box-shadow: 0 0 0 1.5px var(--accent-color);
+    background: #2e1065;
+    color: #ddd6fe;
+    border-left-color: #a78bfa;
+    box-shadow: 0 0 0 1.5px #6d28d9;
+}
+
+html[data-theme="dark"] .cal-chip.is-my-task.is-done {
+    background: #4c1d95;
+    color: #ede9fe;
+    border-left-color: #c4b5fd;
+}
+
+html[data-theme="dark"] .cal-chip.is-my-task .chip-ic-mine {
+    color: #c4b5fd;
 }
 
 html[data-theme="dark"] .cal-chip .chip-ic-mine {
@@ -4314,7 +4386,7 @@ html[data-theme="dark"] .cal-chip .chip-ic-mine {
 }
 
 html[data-theme="dark"] .cal-meta-assigned-me {
-    color: var(--accent-color) !important;
+    color: #c4b5fd !important;
 }
 
 html[data-theme="dark"] .chip-toggle {
@@ -4334,6 +4406,10 @@ html[data-theme="dark"] .cal-item {
 
 html[data-theme="dark"] .cal-item:hover {
     border-color: #475569;
+}
+
+html[data-theme="dark"] .cal-item.is-my-task {
+    border-left-color: #a78bfa;
 }
 
 html[data-theme="dark"] .cal-item-icon.icon-evento {

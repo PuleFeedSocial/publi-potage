@@ -409,6 +409,26 @@
                 : calEvents.length + (calEvents.length === 1 ? ' elemento' : ' elementos');
             document.getElementById('cal-clear-filters').classList.toggle('d-none', !calAnyFilter(f));
             calRebuildRespOptions();
+            calUpdateMineLegend();
+        }
+
+        // Muestra la leyenda de color solo si el usuario tiene algo asignado.
+        function calUpdateMineLegend() {
+            const el = document.getElementById('cal-legend-mine');
+            if (!el) return;
+            const mine = calEvents.filter(calIsMyTask);
+            if (!mine.length) {
+                el.hidden = true;
+                el.innerHTML = '';
+                return;
+            }
+            const pend = mine.filter(ev => ev.estado !== 'realizada').length;
+            el.hidden = false;
+            el.innerHTML = '<i class="bi bi-person-fill" aria-hidden="true"></i>' +
+                '<span>Tus tareas</span>' +
+                (pend
+                    ? '<span class="cal-legend-count">' + pend + (pend === 1 ? ' pendiente' : ' pendientes') + '</span>'
+                    : '');
         }
 
         function calStateHtml() {
@@ -535,7 +555,7 @@
                     '<button class="cal-act act-danger" data-action="del" data-id="' + ev.id + '" title="Eliminar" aria-label="Eliminar: ' + escHtml(ev.titulo) + '">' +
                     '<i class="bi bi-trash3-fill"></i></button>';
             }
-            return '<div class="cal-item' + (done ? ' is-done' : '') + '" data-action="detail" data-id="' + ev.id + '" role="button" tabindex="0" aria-label="' + escHtml(chipAria(ev)) + '">' +
+            return '<div class="cal-item' + (done ? ' is-done' : '') + (calIsMyTask(ev) ? ' is-my-task' : '') + '" data-action="detail" data-id="' + ev.id + '" role="button" tabindex="0" aria-label="' + escHtml(chipAria(ev)) + '">' +
                 '<div class="cal-item-icon ' + iconCls + '"><i class="bi ' + icon + '"></i></div>' +
                 '<div class="cal-item-main">' +
                 '<div class="cal-item-title">' + escHtml(ev.titulo) + '</div>' +

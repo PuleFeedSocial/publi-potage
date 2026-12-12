@@ -49,11 +49,13 @@ for (const [label, user, visible] of [
     assert.ok(card.includes('Tarea asignada'));
     if (label === 'assigned collaborator') {
       assert.ok(chip.includes('is-my-task'));
+      assert.ok(card.includes('is-my-task'));
       assert.ok(card.includes('Asignada a mí'));
       assert.ok(elements.get('cal-detail-body').innerHTML.includes('Asignada a vos'));
     }
     if (label === 'other collaborator') {
       assert.ok(!chip.includes('is-my-task'));
+      assert.ok(!card.includes('is-my-task'));
       assert.ok(!card.includes('Asignada a mí'));
     }
   });
@@ -90,6 +92,35 @@ test('the "mine" filter only matches tasks assigned to the current user', () => 
     context
   );
   assert.deepEqual(Array.from(ids), [1]);
+});
+
+test('assigned items get a dedicated color per theme and a legend for the assignee', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../styles/style.css'), 'utf8');
+  const light = css.match(/\.cal-chip\.is-my-task\s*\{([^}]*)\}/);
+  const lightDone = css.match(/\.cal-chip\.is-my-task\.is-done\s*\{([^}]*)\}/);
+  const dark = css.match(/html\[data-theme="dark"\] \.cal-chip\.is-my-task\s*\{([^}]*)\}/);
+  const darkDone = css.match(/html\[data-theme="dark"\] \.cal-chip\.is-my-task\.is-done\s*\{([^}]*)\}/);
+  assert.ok(light && /background\s*:/.test(light[1]), 'light theme needs its own background');
+  assert.ok(dark && /background\s*:/.test(dark[1]), 'dark theme needs its own background');
+  assert.ok(lightDone && /background\s*:/.test(lightDone[1]));
+  assert.ok(darkDone && /background\s*:/.test(darkDone[1]));
+  assert.match(html, /id="cal-legend-mine"/);
+  assert.match(script, /function calUpdateMineLegend/);
+});
+
+test('legend shows only pending tasks assigned to the current user', () => {
+  const { context, elements } = calendar({ id: 7, role: 'colaborador' });
+  vm.runInContext(`calEvents = [
+    normEvent({id: 1, titulo: 'Mía', fecha: '2026-10-23', tipo: 'tarea', estado: 'pendiente', responsable_id: 7, responsable_nombre: 'Yo'}),
+    normEvent({id: 2, titulo: 'Mía hecha', fecha: '2026-10-23', tipo: 'tarea', estado: 'realizada', responsable_id: 7, responsable_nombre: 'Yo'}),
+    normEvent({id: 3, titulo: 'De otro', fecha: '2026-10-23', tipo: 'tarea', estado: 'pendiente', responsable_id: 8, responsable_nombre: 'Otro'})
+  ]; calUpdateMineLegend();`, context);
+  const legend = elements.get('cal-legend-mine');
+  assert.equal(legend.hidden, false);
+  assert.match(legend.innerHTML, /Tus tareas/);
+  assert.match(legend.innerHTML, /1 pendiente/);
+  vm.runInContext('calEvents = calEvents.filter(ev => ev.id === 3); calUpdateMineLegend();', context);
+  assert.equal(elements.get('cal-legend-mine').hidden, true);
 });
 
 test('a stale calendar refresh cannot revert a task just marked as done', async () => {
