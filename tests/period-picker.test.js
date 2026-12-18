@@ -11,14 +11,23 @@ const block = app.slice(app.indexOf('const periodPickers ='), app.indexOf('funct
 function picker() {
   const store = new Map(), refresh = [];
   const value = { textContent: '' };
-  const trigger = { classList: { toggle() {} }, setAttribute() {} };
+  const trigger = { attributes: {}, classList: { toggle() {} }, setAttribute(key, value) { this.attributes[key] = value; } };
   const panel = {
     hidden: true,
+    querySelector(selector) {
+      if (selector === '.period-picker-month') return { textContent: '' };
+      if (selector === '.period-picker-days') return { innerHTML: '' };
+      if (selector === '.period-picker-hint') return { textContent: '' };
+      return null;
+    }
+  };
+  const root = {
+    hidden: false,
     classList: { add() {}, remove() {} },
-    dataset: {},
     querySelector(selector) {
       if (selector === '.period-picker-value') return value;
       if (selector === '.period-picker-trigger') return trigger;
+      if (selector === '.period-picker-panel') return panel;
       return null;
     }
   };
@@ -31,7 +40,7 @@ function picker() {
       removeItem: key => store.delete(key)
     },
     document: {
-      getElementById: id => id.startsWith('periodo-') ? panel : null,
+      getElementById: id => id.startsWith('periodo-') ? root : null,
       querySelectorAll: () => []
     },
     applyFilters: () => refresh.push('publicaciones'),
@@ -39,7 +48,7 @@ function picker() {
   });
   vm.runInContext('var filterPeriod = "all"; var filterPeriodZonas = "all";', context);
   vm.runInContext(block, context);
-  return { context, store, refresh, value };
+  return { context, store, refresh, value, root, panel, trigger };
 }
 
 test('el rango elegido se guarda, actualiza la etiqueta y recarga la tabla', () => {
@@ -73,6 +82,19 @@ test('un rango guardado inválido o invertido no se restaura', () => {
   vm.runInContext("periodPickerRestore('zonas');", ui.context);
   assert.equal(ui.context.periodPickerActive('zonas'), true);
   assert.equal(ui.context.periodRangeText('2026-10-03', '2026-10-08'), '3/10/2026 – 8/10/2026');
+});
+
+test('abrir el filtro no oculta el botón: solo alterna el panel del calendario', () => {
+  const ui = picker();
+  const event = { preventDefault() {}, stopPropagation() {} };
+  ui.context.togglePeriodPicker('publicaciones', event);
+  assert.equal(ui.root.hidden, false);
+  assert.equal(ui.panel.hidden, false);
+  assert.equal(ui.trigger.attributes['aria-expanded'], 'true');
+  ui.context.togglePeriodPicker('publicaciones', event);
+  assert.equal(ui.root.hidden, false);
+  assert.equal(ui.panel.hidden, true);
+  assert.equal(ui.trigger.attributes['aria-expanded'], 'false');
 });
 
 test('el dashboard ofrece Elegir período en Publicaciones y Sucursales, sin Fecha exacta', () => {

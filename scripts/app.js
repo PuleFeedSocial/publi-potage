@@ -1594,6 +1594,11 @@ function periodPickerState(scope) {
   return periodPickers[scope] || null;
 }
 
+function periodPickerPanel(scope) {
+  const root = periodPickerRoot(scope);
+  return root ? root.querySelector('.period-picker-panel') : null;
+}
+
 function periodPickerStorageKey(scope) {
   return scope === 'zonas' ? 'dashRangeZonas' : 'dashRange';
 }
@@ -1656,24 +1661,26 @@ function syncPeriodPicker(scope) {
 
 function closePeriodPicker(scope) {
   const root = periodPickerRoot(scope);
-  if (!root) return;
-  root.hidden = true;
-  root.classList.remove('is-open');
-  root.querySelector('.period-picker-trigger')?.setAttribute('aria-expanded', 'false');
+  const panel = periodPickerPanel(scope);
+  if (!panel) return;
+  panel.hidden = true;
+  root?.classList.remove('is-open');
+  root?.querySelector('.period-picker-trigger')?.setAttribute('aria-expanded', 'false');
 }
 
 function togglePeriodPicker(scope, event) {
   if (event) { event.preventDefault(); event.stopPropagation(); }
   const root = periodPickerRoot(scope);
+  const panel = periodPickerPanel(scope);
   const state = periodPickerState(scope);
-  if (!root || !state) return;
-  const opening = root.hidden;
+  if (!root || !panel || !state) return;
+  const opening = panel.hidden;
   Object.keys(periodPickers).forEach(other => { if (other !== scope) closePeriodPicker(other); });
   if (!opening) { closePeriodPicker(scope); return; }
   state.draftDesde = state.desde;
   state.draftHasta = state.hasta;
   state.cursor = state.desde ? MarketingAnalysis.date(state.desde) : new Date();
-  root.hidden = false;
+  panel.hidden = false;
   root.classList.add('is-open');
   root.querySelector('.period-picker-trigger')?.setAttribute('aria-expanded', 'true');
   renderPeriodPickerCalendar(scope);
@@ -1806,14 +1813,16 @@ function setupPeriodPickers() {
   document.addEventListener('click', event => {
     Object.keys(periodPickers).forEach(scope => {
       const root = periodPickerRoot(scope);
-      if (root && !root.hidden && !root.contains(event.target)) closePeriodPicker(scope);
+      const panel = periodPickerPanel(scope);
+      if (root && panel && !panel.hidden && !root.contains(event.target)) closePeriodPicker(scope);
     });
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
     Object.keys(periodPickers).forEach(scope => {
       const root = periodPickerRoot(scope);
-      if (root && !root.hidden) {
+      const panel = periodPickerPanel(scope);
+      if (root && panel && !panel.hidden) {
         closePeriodPicker(scope);
         root.querySelector('.period-picker-trigger')?.focus();
       }
