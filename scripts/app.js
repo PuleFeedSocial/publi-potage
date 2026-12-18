@@ -1787,12 +1787,20 @@ function periodPickerClear(scope) {
   periodPickerCommit(scope, '', '', true);
 }
 
+function periodPickerEventInsideRoot(event, root) {
+  if (event && typeof event.composedPath === 'function') return event.composedPath().includes(root);
+  return !!(root && event && root.contains(event.target));
+}
+
 function setupPeriodPickers() {
   document.querySelectorAll('.period-picker').forEach(root => {
     const scope = root.dataset.periodPicker;
     if (!scope || root.dataset.pickerReady === 'true') return;
     root.dataset.pickerReady = 'true';
     root.addEventListener('click', event => {
+      // El calendario se redibuja al elegir un día: sin esto, el listener
+      // global de "clic afuera" vería el botón viejo como externo y cerraría.
+      event.stopPropagation();
       const nav = event.target.closest('[data-period-picker-nav]');
       if (nav) {
         const state = periodPickerState(scope);
@@ -1814,7 +1822,7 @@ function setupPeriodPickers() {
     Object.keys(periodPickers).forEach(scope => {
       const root = periodPickerRoot(scope);
       const panel = periodPickerPanel(scope);
-      if (root && panel && !panel.hidden && !root.contains(event.target)) closePeriodPicker(scope);
+      if (root && panel && !panel.hidden && !periodPickerEventInsideRoot(event, root)) closePeriodPicker(scope);
     });
   });
   document.addEventListener('keydown', event => {
