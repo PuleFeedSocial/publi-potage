@@ -1,0 +1,85 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const app = fs.readFileSync(path.join(root, 'scripts', 'app.js'), 'utf8');
+const block = app.slice(app.indexOf('const periodPickers ='), app.indexOf('function setPeriod(days)')).replace('const periodPickers =', 'periodPickers =');
+
+function picker() {
+  const store = new Map(), refresh = [];
+  const value = { textContent: '' };
+  const trigger = { classList: { toggle() {} }, setAttribute() {} };
+  const panel = {
+    hidden: true,
+    classList: { add() {}, remove() {} },
+    dataset: {},
+    querySelector(selector) {
+      if (selector === '.period-picker-value') return value;
+      if (selector === '.period-picker-trigger') return trigger;
+      return null;
+    }
+  };
+  const context = vm.createContext({
+    MarketingAnalysis: require('../scripts/marketing-analysis'),
+    console,
+    localStorage: {
+      getItem: key => store.has(key) ? store.get(key) : null,
+      setItem: (key, value) => store.set(key, String(value)),
+      removeItem: key => store.delete(key)
+    },
+    document: {
+      getElementById: id => id.startsWith('periodo-') ? panel : null,
+      querySelectorAll: () => []
+    },
+    applyFilters: () => refresh.push('publicaciones'),
+    renderZonasDashboard: () => refresh.push('zonas')
+  });
+  vm.runInContext('var filterPeriod = "all"; var filterPeriodZonas = "all";', context);
+  vm.runInContext(block, context);
+  return { context, store, refresh, value };
+}
+
+test('el rango elegido se guarda, actualiza la etiqueta y recarga la tabla', () => {
+  const ui = picker();
+  assert.equal(ui.context.periodRangeText('', ''), 'Todo el período');
+  assert.equal(ui.context.periodRangeText('2026-10-14', '2026-10-14'), '14/10/2026');
+  vm.runInContext("periodPickerSelectDay('publicaciones','2026-10-14');periodPickerSelectDay('publicaciones','2026-10-20');periodPickerApply('publicaciones');", ui.context);
+  assert.equal(ui.store.get('dashRange'), JSON.stringify({ desde: '2026-10-14', hasta: '2026-10-20' }));
+  assert.equal(ui.value.textContent, '14/10/2026 – 20/10/2026');
+  assert.equal(vm.runInContext('filterPeriod', ui.context), 'all');
+  assert.deepEqual(ui.refresh, ['publicaciones']);
+});
+
+test('un solo día y un rango invertido se normalizan; limpiar quita el filtro', () => {
+  const ui = picker();
+  vm.runInContext("periodPickerSelectDay('publicaciones','2026-10-20');periodPickerApply('publicaciones');", ui.context);
+  assert.equal(ui.store.get('dashRange'), JSON.stringify({ desde: '2026-10-20', hasta: '2026-10-20' }));
+  vm.runInContext("periodPickerSelectDay('publicaciones','2026-10-20');periodPickerSelectDay('publicaciones','2026-10-14');periodPickerApply('publicaciones');", ui.context);
+  assert.equal(ui.store.get('dashRange'), JSON.stringify({ desde: '2026-10-14', hasta: '2026-10-20' }));
+  vm.runInContext("clearPeriodPickerRange('publicaciones');", ui.context);
+  assert.equal(ui.store.has('dashRange'), false);
+  assert.equal(ui.value.textContent, 'Todo el período');
+});
+
+test('un rango guardado inválido o invertido no se restaura', () => {
+  const ui = picker();
+  ui.store.set('dashRange', JSON.stringify({ desde: '2026-10-20', hasta: '2026-10-01' }));
+  vm.runInContext("periodPickerRestore('publicaciones');", ui.context);
+  assert.equal(ui.context.periodPickerActive('publicaciones'), false);
+  ui.store.set('dashRangeZonas', JSON.stringify({ desde: '2026-10-03', hasta: '2026-10-08' }));
+  vm.runInContext("periodPickerRestore('zonas');", ui.context);
+  assert.equal(ui.context.periodPickerActive('zonas'), true);
+  assert.equal(ui.context.periodRangeText('2026-10-03', '2026-10-08'), '3/10/2026 – 8/10/2026');
+});
+
+test('el dashboard ofrece Elegir período en Publicaciones y Sucursales, sin Fecha exacta', () => {
+  const html = fs.readFileSync(path.join(root, 'pages', 'dashboard.html'), 'utf8');
+  assert.match(html, /id="periodo-publicaciones"/);
+  assert.match(html, /id="periodo-zonas"/);
+  assert.doesNotMatch(html, /Fecha exacta|filter-fecha/);
+  assert.match(html, /data-page-event="dashboard-45"[^>]*period-picker-trigger/);
+  assert.match(html, /data-page-event="dashboard-46"[^>]*period-picker-trigger/);
+});

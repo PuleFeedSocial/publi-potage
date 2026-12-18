@@ -59,4 +59,15 @@ test('KPI trends compare adjacent calendar windows with the same group, zone and
  assert.equal(trend.current.publicaciones,6);assert.equal(trend.previous.publicaciones,8);
  assert.equal(M.comparison(data,{period:'all',now}),null);
  assert.equal(M.comparison(data,{period:'7',fecha:'2026-10-28',now}),null);
+ assert.equal(M.comparison(data,{period:'7',desde:'2026-10-20',hasta:'2026-10-28',now}),null);
+});
+
+test('elegir período selects an inclusive range and overrides the quick period',()=>{
+ const data=[row('20/09/2026','A','Merlo',1,10),row('01/10/2026','A','Merlo',2,20),row('15/10/2026','B','Costa',3,30),row('20/10/2026','C','Costa',4,40),row('21/10/2026','D','Costa',5,50)];
+ const selected=M.select(data,{period:'7',desde:'2026-10-01',hasta:'2026-10-20',now});
+ assert.deepEqual(selected.map(r=>r.grupo),['A','B','C']);
+ assert.equal(M.totals(selected).publicaciones,9);
+ assert.equal(M.select(data,{desde:'2026-10-15',hasta:'2026-10-15',now}).length,1);
+ assert.equal(M.select(data,{desde:'2026-10-01',hasta:'2026-09-20',now}).length,5);
+ assert.equal(M.rangeLimit('2026-10-20','2026-10-01'),null);
 });

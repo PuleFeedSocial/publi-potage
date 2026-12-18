@@ -132,4 +132,10 @@
   { const element = document.querySelector("[data-page-event=\"dashboard-44\"]");
     if (element && !element.onclick) element.onclick = function(event) { copiarInforme() };
   }
+  { const element = document.querySelector("[data-page-event=\"dashboard-45\"]");
+    if (element && !element.onclick) element.onclick = function(event) { togglePeriodPicker('publicaciones', event) };
+  }
+  { const element = document.querySelector("[data-page-event=\"dashboard-46\"]");
+    if (element && !element.onclick) element.onclick = function(event) { togglePeriodPicker('zonas', event) };
+  }
 })();

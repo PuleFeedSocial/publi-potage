@@ -243,9 +243,27 @@
                                     <button data-page-event="dashboard-14" type="button" class="btn btn-outline-secondary filter-period" data-period="30">30d</button>
                                 </div>
                             </div>
-                            <div class="col-6 col-md-3">
-                                <label for="filter-fecha" class="form-label small mb-1 text-secondary">Fecha exacta</label>
-                                <input data-page-event="dashboard-15" type="date" class="form-control form-control-sm" id="filter-fecha">
+                            <div class="col-12 col-md-3 period-picker-col">
+                                <label class="form-label small mb-1 text-secondary">Elegir período</label>
+                                <div class="period-picker" id="periodo-publicaciones" data-period-picker="publicaciones">
+                                    <button data-page-event="dashboard-45" type="button" class="btn btn-sm btn-outline-secondary period-picker-trigger w-100" aria-haspopup="dialog" aria-expanded="false" aria-controls="calendar-periodo-publicaciones">
+                                        <i class="bi bi-calendar-range me-1"></i><span class="period-picker-value">Todo el período</span><i class="bi bi-chevron-down ms-auto"></i>
+                                    </button>
+                                    <div class="period-picker-panel" id="calendar-periodo-publicaciones" role="dialog" aria-label="Elegir período de publicaciones" hidden>
+                                        <div class="period-picker-head">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary period-picker-nav" data-period-picker-nav="-1" aria-label="Mes anterior"><i class="bi bi-chevron-left"></i></button>
+                                            <strong class="period-picker-month"></strong>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary period-picker-nav" data-period-picker-nav="1" aria-label="Mes siguiente"><i class="bi bi-chevron-right"></i></button>
+                                        </div>
+                                        <div class="period-picker-weekdays" aria-hidden="true"><span>Lu</span><span>Ma</span><span>Mi</span><span>Ju</span><span>Vi</span><span>Sá</span><span>Do</span></div>
+                                        <div class="period-picker-days"></div>
+                                        <p class="period-picker-hint small text-muted mb-2">Tocá un día para empezar y otro para terminar.</p>
+                                        <div class="period-picker-actions">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" data-period-picker-clear>Limpiar</button>
+                                            <button type="button" class="btn btn-sm btn-action-primary" data-period-picker-apply>Aplicar</button>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                             <div class="col-6 col-md-2">
                                 <label for="filter-search" class="form-label small mb-1 text-secondary">Buscar</label>
@@ -432,6 +450,28 @@
                                     <button data-page-event="dashboard-28" class="btn btn-sm btn-outline-secondary filter-period-zonas" data-period="7">7d</button>
                                     <button data-page-event="dashboard-29" class="btn btn-sm btn-outline-secondary filter-period-zonas" data-period="15">15d</button>
                                     <button data-page-event="dashboard-30" class="btn btn-sm btn-outline-secondary filter-period-zonas" data-period="30">30d</button>
+                                </div>
+                            </div>
+                            <div class="col-12 col-md-3 period-picker-col">
+                                <label class="form-label small mb-1 text-secondary">Elegir período</label>
+                                <div class="period-picker" id="periodo-zonas" data-period-picker="zonas">
+                                    <button data-page-event="dashboard-46" type="button" class="btn btn-sm btn-outline-secondary period-picker-trigger w-100" aria-haspopup="dialog" aria-expanded="false" aria-controls="calendar-periodo-zonas">
+                                        <i class="bi bi-calendar-range me-1"></i><span class="period-picker-value">Todo el período</span><i class="bi bi-chevron-down ms-auto"></i>
+                                    </button>
+                                    <div class="period-picker-panel" id="calendar-periodo-zonas" role="dialog" aria-label="Elegir período de sucursales de redes" hidden>
+                                        <div class="period-picker-head">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary period-picker-nav" data-period-picker-nav="-1" aria-label="Mes anterior"><i class="bi bi-chevron-left"></i></button>
+                                            <strong class="period-picker-month"></strong>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary period-picker-nav" data-period-picker-nav="1" aria-label="Mes siguiente"><i class="bi bi-chevron-right"></i></button>
+                                        </div>
+                                        <div class="period-picker-weekdays" aria-hidden="true"><span>Lu</span><span>Ma</span><span>Mi</span><span>Ju</span><span>Vi</span><span>Sá</span><span>Do</span></div>
+                                        <div class="period-picker-days"></div>
+                                        <p class="period-picker-hint small text-muted mb-2">Tocá un día para empezar y otro para terminar.</p>
+                                        <div class="period-picker-actions">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" data-period-picker-clear>Limpiar</button>
+                                            <button type="button" class="btn btn-sm btn-action-primary" data-period-picker-apply>Aplicar</button>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>

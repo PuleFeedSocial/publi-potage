@@ -654,6 +654,177 @@ body.sidebar-open .main-content {
     border-color: var(--accent-color);
 }
 
+/* ---------- Selector de período (mini calendario) ---------- */
+.period-picker {
+    position: relative;
+}
+
+.period-picker-trigger {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 30px;
+    font-size: 0.8rem;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.period-picker-trigger .period-picker-value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.period-picker-trigger.is-active {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+    background: rgba(37, 99, 235, 0.06);
+}
+
+.period-picker-panel {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 60;
+    width: min(292px, calc(100vw - 32px));
+    padding: 10px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-hover);
+    color: var(--text-main);
+}
+
+.period-picker-panel[hidden] {
+    display: none;
+}
+
+.period-picker-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.period-picker-head .period-picker-month {
+    font-size: 0.82rem;
+    text-transform: capitalize;
+}
+
+.period-picker-nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 26px;
+    padding: 0;
+}
+
+.period-picker-weekdays,
+.period-picker-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+}
+
+.period-picker-weekdays {
+    margin-bottom: 4px;
+}
+
+.period-picker-weekdays span {
+    padding: 2px 0;
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.period-day {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    min-height: 30px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-main);
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.period-day.is-empty {
+    visibility: hidden;
+}
+
+.period-day:hover:not(.is-empty) {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+
+.period-day.in-range {
+    border-radius: 0;
+    background: rgba(37, 99, 235, 0.12);
+}
+
+.period-day.is-edge {
+    border-color: var(--accent-color);
+    border-radius: 6px;
+    background: var(--accent-color);
+    color: #fff;
+    font-weight: 600;
+}
+
+.period-day.is-today:not(.is-edge) {
+    border-color: var(--border-strong);
+    font-weight: 700;
+}
+
+.period-picker-hint {
+    margin-top: 8px;
+    font-size: 0.72rem;
+    line-height: 1.35;
+}
+
+.period-picker-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-color);
+}
+
+.period-picker-actions .btn {
+    flex: 1;
+    font-size: 0.75rem;
+}
+
+html[data-theme="dark"] .period-picker-trigger.is-active {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+    background: rgba(59, 130, 246, 0.12);
+}
+
+html[data-theme="dark"] .period-day.in-range {
+    background: rgba(59, 130, 246, 0.24);
+}
+
+html[data-theme="dark"] .period-day.is-edge {
+    color: #0b1120;
+}
+
+@media (max-width: 767px) {
+    .period-picker-panel {
+        width: 100%;
+        max-width: 320px;
+    }
+}
+
 #results-count {
     font-weight: 500;
     transition: all 0.3s ease;

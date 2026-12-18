@@ -1435,8 +1435,8 @@ function populateFilterDropdowns() {
     if (current && [...selZona.options].some(o => o.value === current)) selZona.value = current;
   }
 
-  const filterFecha = document.getElementById('filter-fecha');
-  if (filterFecha) filterFecha.value = localStorage.getItem('dashFecha') || '';
+  syncPeriodPicker('publicaciones');
+  syncPeriodPicker('zonas');
   refreshGruposByZona();
 }
 
@@ -1579,7 +1579,250 @@ function isoToDate(iso) {
   return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso;
 }
 
+// Selector de período reutilizable: un mini calendario elige inicio y fin.
+// El rango reemplaza a los botones rápidos para que nunca se intersecten.
+const periodPickers = {
+  publicaciones: { desde: '', hasta: '', draftDesde: '', draftHasta: '', cursor: null },
+  zonas: { desde: '', hasta: '', draftDesde: '', draftHasta: '', cursor: null }
+};
+
+function periodPickerRoot(scope) {
+  return document.getElementById('periodo-' + scope);
+}
+
+function periodPickerState(scope) {
+  return periodPickers[scope] || null;
+}
+
+function periodPickerStorageKey(scope) {
+  return scope === 'zonas' ? 'dashRangeZonas' : 'dashRange';
+}
+
+function isoDate(day) {
+  return day.getFullYear() + '-' + String(day.getMonth() + 1).padStart(2, '0') + '-' + String(day.getDate()).padStart(2, '0');
+}
+
+function formatIsoDate(iso) {
+  const day = MarketingAnalysis.date(iso);
+  return day ? day.toLocaleDateString('es-AR') : '';
+}
+
+function periodRangeText(desde, hasta) {
+  if (!desde || !hasta) return 'Todo el período';
+  if (desde === hasta) return formatIsoDate(desde);
+  return formatIsoDate(desde) + ' – ' + formatIsoDate(hasta);
+}
+
+function periodPickerActive(scope) {
+  const state = periodPickerState(scope);
+  return !!(state && state.desde && state.hasta);
+}
+
+function periodPickerRead(scope) {
+  const state = periodPickerState(scope);
+  if (!state) return { desde: '', hasta: '' };
+  let stored = null;
+  try { stored = JSON.parse(localStorage.getItem(periodPickerStorageKey(scope)) || '{}'); } catch {}
+  const desde = stored && MarketingAnalysis.date(stored.desde) ? stored.desde : '';
+  const hasta = stored && MarketingAnalysis.date(stored.hasta) ? stored.hasta : '';
+  if (desde && hasta && desde > hasta) return { desde: '', hasta: '' };
+  return { desde, hasta: hasta || desde };
+}
+
+function periodPickerRestore(scope) {
+  const state = periodPickerState(scope);
+  if (!state) return;
+  const range = periodPickerRead(scope);
+  state.desde = range.desde;
+  state.hasta = range.hasta;
+  state.draftDesde = range.desde;
+  state.draftHasta = range.hasta;
+  state.cursor = range.desde ? MarketingAnalysis.date(range.desde) : new Date();
+  syncPeriodPicker(scope);
+}
+
+function syncPeriodPicker(scope) {
+  const root = periodPickerRoot(scope);
+  if (!root) return;
+  const value = root.querySelector('.period-picker-value');
+  const text = periodRangeText(periodPickerState(scope)?.desde, periodPickerState(scope)?.hasta);
+  if (value) value.textContent = text;
+  const trigger = root.querySelector('.period-picker-trigger');
+  if (trigger) {
+    trigger.classList.toggle('is-active', periodPickerActive(scope));
+    trigger.setAttribute('aria-label', 'Elegir período. Seleccionado: ' + text);
+  }
+}
+
+function closePeriodPicker(scope) {
+  const root = periodPickerRoot(scope);
+  if (!root) return;
+  root.hidden = true;
+  root.classList.remove('is-open');
+  root.querySelector('.period-picker-trigger')?.setAttribute('aria-expanded', 'false');
+}
+
+function togglePeriodPicker(scope, event) {
+  if (event) { event.preventDefault(); event.stopPropagation(); }
+  const root = periodPickerRoot(scope);
+  const state = periodPickerState(scope);
+  if (!root || !state) return;
+  const opening = root.hidden;
+  Object.keys(periodPickers).forEach(other => { if (other !== scope) closePeriodPicker(other); });
+  if (!opening) { closePeriodPicker(scope); return; }
+  state.draftDesde = state.desde;
+  state.draftHasta = state.hasta;
+  state.cursor = state.desde ? MarketingAnalysis.date(state.desde) : new Date();
+  root.hidden = false;
+  root.classList.add('is-open');
+  root.querySelector('.period-picker-trigger')?.setAttribute('aria-expanded', 'true');
+  renderPeriodPickerCalendar(scope);
+}
+
+function renderPeriodPickerCalendar(scope) {
+  const root = periodPickerRoot(scope);
+  const state = periodPickerState(scope);
+  if (!root || !state) return;
+  const cursor = state.cursor || new Date();
+  const year = cursor.getFullYear(), month = cursor.getMonth();
+  const label = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(new Date(year, month, 1));
+  const monthEl = root.querySelector('.period-picker-month');
+  if (monthEl) monthEl.textContent = label.charAt(0).toUpperCase() + label.slice(1);
+  const daysEl = root.querySelector('.period-picker-days');
+  if (daysEl) {
+    const offset = (new Date(year, month, 1).getDay() + 6) % 7;
+    const total = new Date(year, month + 1, 0).getDate();
+    const today = isoDate(new Date());
+    let cells = '';
+    for (let i = 0; i < offset; i++) cells += '<span class="period-day is-empty" aria-hidden="true"></span>';
+    for (let day = 1; day <= total; day++) {
+      const iso = isoDate(new Date(year, month, day));
+      const classes = ['period-day'];
+      if (state.draftDesde && state.draftHasta && iso >= state.draftDesde && iso <= state.draftHasta) classes.push('in-range');
+      if (iso === state.draftDesde || iso === state.draftHasta) classes.push('is-edge');
+      if (iso === today) classes.push('is-today');
+      cells += '<button type="button" class="' + classes.join(' ') + '" data-period-day="' + iso + '" aria-label="' + formatIsoDate(iso) + '">' + day + '</button>';
+    }
+    daysEl.innerHTML = cells;
+  }
+  const hint = root.querySelector('.period-picker-hint');
+  if (hint) {
+    if (state.draftDesde && state.draftHasta) hint.textContent = periodRangeText(state.draftDesde, state.draftHasta) + '. Podés aplicar el período.';
+    else if (state.draftDesde) hint.textContent = 'Inicio: ' + formatIsoDate(state.draftDesde) + '. Elegí la fecha final.';
+    else hint.textContent = 'Tocá un día para empezar y otro para terminar.';
+  }
+}
+
+function periodPickerSelectDay(scope, iso) {
+  const state = periodPickerState(scope);
+  if (!state || !MarketingAnalysis.date(iso)) return;
+  if (!state.draftDesde || state.draftHasta) {
+    state.draftDesde = iso;
+    state.draftHasta = '';
+  } else if (iso < state.draftDesde) {
+    state.draftHasta = state.draftDesde;
+    state.draftDesde = iso;
+  } else {
+    state.draftHasta = iso;
+  }
+  renderPeriodPickerCalendar(scope);
+}
+
+function clearPeriodPickerRange(scope) {
+  const state = periodPickerState(scope);
+  if (!state) return;
+  state.desde = '';
+  state.hasta = '';
+  state.draftDesde = '';
+  state.draftHasta = '';
+  try { localStorage.removeItem(periodPickerStorageKey(scope)); } catch {}
+  syncPeriodPicker(scope);
+}
+
+function resetQuickPeriod(scope) {
+  if (scope === 'zonas') {
+    filterPeriodZonas = 'all';
+    try { localStorage.removeItem('dashPeriodZonas'); } catch {}
+    document.querySelectorAll('.filter-period-zonas').forEach(b => b.classList.toggle('active', b.dataset.period === 'all'));
+  } else {
+    filterPeriod = 'all';
+    try { localStorage.removeItem('dashPeriod'); } catch {}
+    document.querySelectorAll('.filter-period').forEach(b => b.classList.toggle('active', b.dataset.period === 'all'));
+  }
+}
+
+function periodPickerCommit(scope, desde, hasta, refresh) {
+  const state = periodPickerState(scope);
+  if (!state) return;
+  if (desde && !hasta) hasta = desde;
+  if (desde && hasta && hasta < desde) { const tmp = desde; desde = hasta; hasta = tmp; }
+  if (!desde || !hasta) { desde = ''; hasta = ''; }
+  state.desde = desde;
+  state.hasta = hasta;
+  state.draftDesde = desde;
+  state.draftHasta = hasta;
+  try { localStorage.setItem(periodPickerStorageKey(scope), JSON.stringify({ desde, hasta })); } catch {}
+  resetQuickPeriod(scope);
+  syncPeriodPicker(scope);
+  closePeriodPicker(scope);
+  if (refresh !== false) {
+    if (scope === 'zonas') renderZonasDashboard();
+    else applyFilters();
+  }
+}
+
+function periodPickerApply(scope) {
+  const state = periodPickerState(scope);
+  if (state) periodPickerCommit(scope, state.draftDesde, state.draftHasta, true);
+}
+
+function periodPickerClear(scope) {
+  periodPickerCommit(scope, '', '', true);
+}
+
+function setupPeriodPickers() {
+  document.querySelectorAll('.period-picker').forEach(root => {
+    const scope = root.dataset.periodPicker;
+    if (!scope || root.dataset.pickerReady === 'true') return;
+    root.dataset.pickerReady = 'true';
+    root.addEventListener('click', event => {
+      const nav = event.target.closest('[data-period-picker-nav]');
+      if (nav) {
+        const state = periodPickerState(scope);
+        if (state) {
+          state.cursor = state.cursor || new Date();
+          state.cursor.setMonth(state.cursor.getMonth() + Number(nav.dataset.periodPickerNav));
+          renderPeriodPickerCalendar(scope);
+        }
+        return;
+      }
+      const day = event.target.closest('[data-period-day]');
+      if (day) { periodPickerSelectDay(scope, day.dataset.periodDay); return; }
+      if (event.target.closest('[data-period-picker-apply]')) { periodPickerApply(scope); return; }
+      if (event.target.closest('[data-period-picker-clear]')) periodPickerClear(scope);
+    });
+    syncPeriodPicker(scope);
+  });
+  document.addEventListener('click', event => {
+    Object.keys(periodPickers).forEach(scope => {
+      const root = periodPickerRoot(scope);
+      if (root && !root.hidden && !root.contains(event.target)) closePeriodPicker(scope);
+    });
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    Object.keys(periodPickers).forEach(scope => {
+      const root = periodPickerRoot(scope);
+      if (root && !root.hidden) {
+        closePeriodPicker(scope);
+        root.querySelector('.period-picker-trigger')?.focus();
+      }
+    });
+  });
+}
+
 function setPeriod(days) {
+  clearPeriodPickerRange('publicaciones');
   days = String(days);
   filterPeriod = days;
   localStorage.setItem('dashPeriod', days);
@@ -1592,9 +1835,10 @@ function setPeriod(days) {
 function saveDashboardFilters() {
   localStorage.setItem('dashGrupo', document.getElementById('filter-grupo').value);
   localStorage.setItem('dashZona', document.getElementById('filter-zona').value);
-  localStorage.setItem('dashFecha', document.getElementById('filter-fecha').value);
   const searchEl = document.getElementById('filter-search');
   if (searchEl) localStorage.setItem('dashSearch', searchEl.value);
+  const range = periodPickerState('publicaciones') || {};
+  try { localStorage.setItem('dashRange', JSON.stringify({ desde: range.desde || '', hasta: range.hasta || '' })); } catch {}
 }
 
 function restoreDashboardFilters() {
@@ -1605,18 +1849,22 @@ function restoreDashboardFilters() {
       b.classList.toggle('active', b.dataset.period === savedPeriod);
     });
   }
+  periodPickerRestore('publicaciones');
+  if (periodPickerActive('publicaciones')) {
+    filterPeriod = 'all';
+    document.querySelectorAll('.filter-period').forEach(b => b.classList.toggle('active', b.dataset.period === 'all'));
+  }
   const savedGrupo = localStorage.getItem('dashGrupo');
   const savedZona = localStorage.getItem('dashZona');
-  const savedFecha = localStorage.getItem('dashFecha');
   const savedSearch = localStorage.getItem('dashSearch');
   if (savedGrupo) document.getElementById('filter-grupo').value = savedGrupo;
   if (savedZona) document.getElementById('filter-zona').value = savedZona;
-  if (savedFecha) document.getElementById('filter-fecha').value = savedFecha;
   const searchEl = document.getElementById('filter-search');
   if (searchEl && savedSearch) searchEl.value = savedSearch;
 }
 
 function setPeriodZonas(days) {
+  clearPeriodPickerRange('zonas');
   filterPeriodZonas = days;
   localStorage.setItem('dashPeriodZonas', days);
   document.querySelectorAll('.filter-period-zonas').forEach(b => {
@@ -1626,6 +1874,12 @@ function setPeriodZonas(days) {
 }
 
 function restoreZonasPeriod() {
+  periodPickerRestore('zonas');
+  if (periodPickerActive('zonas')) {
+    filterPeriodZonas = 'all';
+    document.querySelectorAll('.filter-period-zonas').forEach(b => b.classList.toggle('active', b.dataset.period === 'all'));
+    return;
+  }
   const saved = localStorage.getItem('dashPeriodZonas');
   if (['7', '15', '30'].includes(saved)) {
     filterPeriodZonas = saved;
@@ -1635,7 +1889,19 @@ function restoreZonasPeriod() {
   }
 }
 
-function buildPeriodLimit() { return MarketingAnalysis.start(filterPeriod); }
+function buildPeriodLimit() {
+  if (periodPickerActive('publicaciones')) {
+    return MarketingAnalysis.rangeLimit(periodPickers.publicaciones.desde, periodPickers.publicaciones.hasta);
+  }
+  return MarketingAnalysis.start(filterPeriod);
+}
+
+function buildZonasPeriodLimit() {
+  if (periodPickerActive('zonas')) {
+    return MarketingAnalysis.rangeLimit(periodPickers.zonas.desde, periodPickers.zonas.hasta);
+  }
+  return MarketingAnalysis.start(filterPeriodZonas);
+}
 
 function historialSetPeriodo(periodLimit) {
   const set = new Set();
@@ -1655,7 +1921,10 @@ function applyFilters(resetPage) {
   const filtered = MarketingAnalysis.select(marketingData, filters);
   renderDashboard(filtered, filtered, periodLimit);
   const summary = document.getElementById('dashboard-filter-summary');
-  if (summary) summary.textContent = (filterPeriod === 'all' ? 'Historial completo' : 'Últimos ' + filterPeriod + ' días') + ' · ' + filtered.length + ' registros · Contadores y gráficos incluyen todas las filas filtradas, todos los estados y Perfil estándar.';
+  const periodLabel = periodPickerActive('publicaciones')
+    ? 'Período elegido: ' + periodRangeText(periodPickers.publicaciones.desde, periodPickers.publicaciones.hasta)
+    : (filterPeriod === 'all' ? 'Historial completo' : 'Últimos ' + filterPeriod + ' días');
+  if (summary) summary.textContent = periodLabel + ' · ' + filtered.length + ' registros · Contadores y gráficos incluyen todas las filas filtradas, todos los estados y Perfil estándar.';
   saveDashboardFilters();
   const countEl = document.getElementById('results-count');
   if (countEl) {
@@ -1668,14 +1937,13 @@ function applyFilters(resetPage) {
 function clearFilters() {
   document.getElementById('filter-grupo').value = '';
   document.getElementById('filter-zona').value = '';
-  document.getElementById('filter-fecha').value = '';
+  clearPeriodPickerRange('publicaciones');
   const searchEl = document.getElementById('filter-search');
   if (searchEl) searchEl.value = '';
   filterPeriod = 'all';
   localStorage.removeItem('dashPeriod');
   localStorage.setItem('dashGrupo', '');
   localStorage.setItem('dashZona', '');
-  localStorage.setItem('dashFecha', '');
   localStorage.setItem('dashSearch', '');
   document.querySelectorAll('.filter-period').forEach(b => {
     b.classList.toggle('active', b.dataset.period === 'all');
@@ -1705,7 +1973,8 @@ function dashboardFilters(){
     grupo:group.grupo,
     grupoFila:group.grupoFila,
     zona:group.zona||document.getElementById('filter-zona')?.value||'',
-    fecha:document.getElementById('filter-fecha')?.value||'',
+    desde:periodPickers.publicaciones.desde,
+    hasta:periodPickers.publicaciones.hasta,
     search:document.getElementById('filter-search')?.value||''
   };
 }
@@ -1713,10 +1982,11 @@ function dashboardReportFilters(){return dashboardFilters();}
 function buildInformeTexto(){
  const filters=dashboardReportFilters(),result=MarketingAnalysis.report(marketingData||[],zonasData||[],filters);
  if(!result.rows.length)return '';
- const show=d=>d.toLocaleDateString('es-AR');const from=MarketingAnalysis.start(filters.period);
+ const show=d=>d.toLocaleDateString('es-AR');const from=filters.desde?MarketingAnalysis.date(filters.desde):MarketingAnalysis.start(filters.period);
  const dates=result.rows.map(row=>parseDate(row.fecha)).sort((a,b)=>a-b);
- let msg='Informe de publicaciones · '+(from?show(from)+' al '+show(new Date()):'Historial completo: '+show(dates[0])+' al '+show(dates[dates.length-1]))+' (fecha de publicación).\n';
- if(filters.zona||filters.grupo||filters.fecha||filters.search)msg+='Filtros: '+[filters.zona&&'Sucursal: '+filters.zona,filters.grupo&&'Grupo: '+filters.grupo,filters.fecha&&'Fecha: '+filters.fecha,filters.search&&'Búsqueda: '+filters.search].filter(Boolean).join(' · ')+'.\n';
+ const scope=filters.desde?show(from)+' al '+show(MarketingAnalysis.date(filters.hasta||filters.desde)):(from?show(from)+' al '+show(new Date()):'Historial completo: '+show(dates[0])+' al '+show(dates[dates.length-1]));
+  let msg='Informe de publicaciones · '+scope+' (fecha de publicación).\n';
+ if(filters.zona||filters.grupo||filters.desde||filters.search)msg+='Filtros: '+[filters.zona&&'Sucursal: '+filters.zona,filters.grupo&&'Grupo: '+filters.grupo,filters.desde&&'Período: '+periodRangeText(filters.desde,filters.hasta),filters.search&&'Búsqueda: '+filters.search].filter(Boolean).join(' · ')+'.\n';
  msg+='Solo publicaciones activas de sucursales activas; se excluye Perfil Estándar.\n';
  msg+='Métricas acumuladas actuales de las publicaciones incluidas; no representan aumentos de métricas dentro del período.\n\n';
  const describe=t=>fmtNum(t.publicaciones)+' publicaciones → '+fmtNum(t.visualizaciones)+' visualizaciones, '+fmtNum(t.interacciones)+' interacciones, '+fmtNum(t.comentarios)+' comentarios y '+fmtNum(t.mensajes)+' mensajes';
@@ -2460,8 +2730,7 @@ function renderZonasDashboard() {
   });
 
   const zonaFilter = document.getElementById('filter-zona-zonas')?.value || '';
-  const periodoZonas = filterPeriodZonas;
-  const periodLimit = MarketingAnalysis.start(periodoZonas);
+  const periodLimit = buildZonasPeriodLimit();
 
   // Cargar grupos fresco para el conteo
   authFetch(API_BASE + '/api/grupos')
@@ -3074,7 +3343,7 @@ function renderZonas() {
 
 function zonaDetailMetrics(nombre) {
   const key = zonaSummaryKey(nombre);
-  const limit = MarketingAnalysis.start(filterPeriodZonas);
+  const limit = buildZonasPeriodLimit();
   const rows = (marketingData || []).filter(r => zonaSummaryKey(r.zona) === key && r.grupo !== 'Perfil Estandar' && isEstatusActivo(r.estatus) && (!limit || MarketingAnalysis.within(r.fecha, limit)));
   const totals = { publicaciones: 0, visualizaciones: 0, interacciones: 0, comentarios: 0, mensajes: 0 };
   rows.forEach(row => {
@@ -3485,6 +3754,7 @@ function toggleSidebar() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  setupPeriodPickers();
   const main = document.querySelector('.main-content');
   const sidebar = document.querySelector('.sidebar');
   if (main) {
