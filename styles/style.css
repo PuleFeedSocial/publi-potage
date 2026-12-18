@@ -574,6 +574,8 @@ body.sidebar-open .main-content {
 }
 
 .filter-card {
+    position: relative;
+    z-index: 20;
     border: none !important;
     border-radius: var(--radius-lg) !important;
     box-shadow: var(--shadow-sm);

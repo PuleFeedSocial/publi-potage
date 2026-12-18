@@ -97,6 +97,11 @@ test('abrir el filtro no oculta el botón: solo alterna el panel del calendario'
   assert.equal(ui.trigger.attributes['aria-expanded'], 'false');
 });
 
+test('la tarjeta de filtros se apila por encima de la tabla para que el calendario no quede tapado', () => {
+  const styles = fs.readFileSync(path.join(root, 'styles', 'style.css'), 'utf8');
+  assert.match(styles, /\.filter-card\s*\{[\s\S]*?position:\s*relative;[\s\S]*?z-index:\s*20;/);
+});
+
 test('el dashboard ofrece Elegir período en Publicaciones y Sucursales, sin Fecha exacta', () => {
   const html = fs.readFileSync(path.join(root, 'pages', 'dashboard.html'), 'utf8');
   assert.match(html, /id="periodo-publicaciones"/);
